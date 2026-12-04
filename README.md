@@ -282,3 +282,11 @@ build is supported. Check the backend you actually run.
 | `ioskit/chips.py` | CPIDs, chip families and routes. |
 | `ioskit/ui.py` | Colors, aligned output and boxes. |
 | `install-dependencies.sh` | Shortcut for the install command. |
+| `LICENSE` | MIT license text. |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+ioskit launches other programs: libimobiledevice and libirecovery, checkra1n, and Impactor's
+`plumesign`. Each of those keeps its own license.

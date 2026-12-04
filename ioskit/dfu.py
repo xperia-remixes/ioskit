@@ -254,10 +254,11 @@ class Dfu:
 
     def missing(self, udid=None):
         report = self.detector.current()
-        if udid:
-            self.console.fail(f"no booted phone with UDID {udid}")
-            self.console.say("a phone in recovery or DFU reports no UDID")
         if report.mode in (RECOVERY, DFU):
+            if udid:
+                self.console.fail(f"no booted phone with UDID {udid}")
+                self.console.say("the phone here is in recovery or DFU and reports no UDID")
+                self.console.blank()
             self.console.fail(f"USB reports {report.label()} but the phone tools did not answer")
             self.console.rows(
                 [
@@ -273,6 +274,8 @@ class Dfu:
             return 1
 
         self.console.fail("no phone found over USB")
+        if udid:
+            self.console.say(f"no booted phone with UDID {udid} either")
         host_hints(self.console)
         self.console.blank()
         self.console.say(f"run: {launcher()} diagnose")
@@ -389,8 +392,6 @@ class Dfu:
             ],
             label_width=9,
         )
-        self.console.blank()
-
         self.console.blank()
         self.console.say("keep the phone connected; the countdown starts on Enter")
         self.console.blank()

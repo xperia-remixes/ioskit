@@ -1,5 +1,16 @@
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+APPLE = "05ac"
+MODE_IDS = {
+    "1227": "DFU",
+    "1280": "RECOVERY",
+    "1281": "RECOVERY",
+    "12a8": "NORMAL",
+    "12ab": "NORMAL",
+}
+MODE_LINE = re.compile(r"05ac:([0-9a-f]{4})", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -96,7 +107,21 @@ class Usb:
         result = self.programs.run([executable])
         if result.code != 0:
             return None
-        return "05ac:" in result.out.lower()
+        return f"{APPLE}:" in result.out.lower()
+
+    def visible_modes(self):
+        executable = self.tool("lsusb")
+        if not executable:
+            return None
+        result = self.programs.run([executable])
+        if result.code != 0:
+            return None
+        modes = set()
+        for product in MODE_LINE.findall(result.out):
+            mode = MODE_IDS.get(product.lower())
+            if mode:
+                modes.add(mode)
+        return modes
 
     def boot(self):
         executable = self.tool("irecovery")

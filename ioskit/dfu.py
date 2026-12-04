@@ -1,0 +1,358 @@
+import time
+from dataclasses import dataclass
+
+from . import chips
+from .ui import launcher
+from .usb import lookup
+
+NORMAL = "NORMAL"
+RECOVERY = "RECOVERY"
+DFU = "DFU"
+
+LABELS = {
+    NORMAL: "normal (iOS running)",
+    RECOVERY: "Recovery (iBoot)",
+    DFU: "DFU (iBSS)",
+}
+
+HOME_CHIPS = (0x8960, 0x7000, 0x7001, 0x8000, 0x8001, 0x8003, 0x8010, 0x8011)
+
+VOLUME = "volume down + side button"
+HOME = "home + power button"
+
+
+@dataclass(frozen=True)
+class Report:
+    mode: str | None = None
+    source: str | None = None
+
+    def label(self):
+        if self.mode is None:
+            return "no phone"
+        return f"{LABELS[self.mode]} over {self.source}"
+
+
+@dataclass(frozen=True)
+class Buttons:
+    hold: str
+    release: str
+    keep: str
+
+
+@dataclass(frozen=True)
+class Target:
+    udid: str | None
+    mode: str
+    model: str | None
+    cpid: int | None
+    board: str | None
+
+
+VOLUME_BUTTONS = Buttons("volume down + side button", "side button", "volume down button")
+HOME_BUTTONS = Buttons("home + power button", "power button", "home button")
+
+
+def buttons_for(cpid, board=None, model=None):
+    if cpid is None:
+        return None
+    if cpid in HOME_CHIPS and not chips.volume_down_dfu(cpid, board, model):
+        return HOME_BUTTONS
+    return VOLUME_BUTTONS
+
+
+class Detector:
+    def __init__(self, usb):
+        self.usb = usb
+
+    def current(self):
+        boot = self.usb.boot_device()
+        if boot is not None:
+            mode = DFU if (lookup(boot.boot, "MODE") or "").upper() == "DFU" else RECOVERY
+            return Report(mode, "irecovery")
+        if self.usb.normal_devices():
+            return Report(NORMAL, "usbmuxd")
+        seen = self.usb.visible_modes()
+        if seen:
+            for mode in (DFU, RECOVERY, NORMAL):
+                if mode in seen:
+                    return Report(mode, "lsusb")
+        return Report()
+
+    def wait(self, wanted, seconds=8.0, step=0.5):
+        wanted = (wanted,) if isinstance(wanted, str) else tuple(wanted)
+        deadline = time.monotonic() + seconds
+        while True:
+            report = self.current()
+            if report.mode in wanted:
+                return report
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(step)
+
+
+class Dfu:
+    def __init__(self, console, usb, programs):
+        self.console = console
+        self.usb = usb
+        self.programs = programs
+        self.detector = Detector(usb)
+
+    def mode(self):
+        return self.detector.current().mode
+
+    def find(self, udid=None):
+        boot = self.usb.boot_device()
+        if boot is not None:
+            values = boot.boot
+            mode = DFU if (lookup(values, "MODE") or "").upper() == "DFU" else RECOVERY
+            return Target(
+                None,
+                mode,
+                lookup(values, "PRODUCT"),
+                chips.parse_cpid(lookup(values, "CPID")),
+                lookup(values, "BDID"),
+            )
+        devices = self.usb.normal_devices()
+        if udid:
+            devices = [
+                device
+                for device in devices
+                if device.udid and device.udid.lower() == udid.lower()
+            ]
+        if not devices:
+            return None
+        device = devices[0]
+        return Target(
+            device.udid,
+            NORMAL,
+            lookup(device.info, "ProductType"),
+            chips.decimal_cpid(lookup(device.info, "ChipID")),
+            lookup(device.info, "HardwareModel"),
+        )
+
+    def recovery_steps(self):
+        self.console.heading("recovery mode")
+        self.console.say("iBoot runs and the screen shows the connect-to-computer graphic")
+        self.console.blank()
+        self.console.table(
+            [
+                ("iPhone 8 and later", "press and release Volume Up, press and release Volume Down, then hold Side until the graphic appears"),
+                ("iPhone 7 / 7 Plus", "hold Volume Down and Side together until the graphic appears"),
+                ("iPhone 6s and earlier", "hold Home and Side (or Top) together until the graphic appears"),
+            ],
+            label_width=21,
+        )
+        self.console.blank()
+        self.console.say("when the phone is booted, guide dfu enters recovery over usbmuxd")
+
+    def table(self):
+        self.console.table(
+            [
+                ("iPhone 8 and later", "hold Volume Down + Side for 4 seconds, release Side and keep Volume Down for 10 seconds"),
+                ("iPhone 7 / 7 Plus", "hold Volume Down + Side for 4 seconds, release Side and keep Volume Down for 10 seconds"),
+                ("iPhone 6s and earlier", "hold Home + Side (or Top) for 4 seconds, release Side (or Top) and keep Home for 10 seconds"),
+            ],
+            label_width=21,
+        )
+        self.console.blank()
+        self.console.say("the screen must stay black the whole time")
+        self.console.say("if the Apple logo appears, start again")
+
+    def manual(self, udid=None):
+        self.console.heading("DFU mode")
+        self.console.say("the screen stays black and iBoot is not running")
+        target = self.find(udid)
+        buttons = None
+        if target is None:
+            self.console.fail("no phone found over USB")
+            self.console.say("connect it, unlock it and tap Trust once, then run this again")
+            self.console.blank()
+        else:
+            buttons = buttons_for(target.cpid, target.board, target.model)
+        if buttons is not None:
+            self.console.blank()
+            self.console.rows(
+                [
+                    ("this phone", target.model or "unknown"),
+                    ("hold", f"{buttons.hold} for 4 seconds"),
+                    ("then", f"release the {buttons.release} and keep the {buttons.keep} for 10"),
+                ],
+                label_width=10,
+            )
+        self.console.blank()
+        self.table()
+        self.console.blank()
+        self.console.say(f"in a terminal, {launcher()} guide dfu counts the seconds for you")
+        self.console.say(f"watch the mode with: {launcher()} detect --watch")
+
+    def ask_buttons(self):
+        self.console.say("which button set does this phone have?")
+        self.console.rows(
+            [
+                ("1.", "volume down + side button (iPhone 7 and later)"),
+                ("2.", "home + power button (iPhone 6s and earlier; most iPads)"),
+            ],
+            label_width=3,
+        )
+        answer = self.console.ask("pick one by number [1]:").strip() or "1"
+        if answer == "1":
+            return VOLUME_BUTTONS
+        if answer == "2":
+            return HOME_BUTTONS
+        self.console.fail(f"not in the list: {answer}")
+        return None
+
+    def missing(self, udid=None):
+        report = self.detector.current()
+        if report.mode in (RECOVERY, DFU):
+            self.console.fail(f"USB reports {report.label()} but the phone tools did not answer")
+            self.console.rows(
+                [
+                    ("irecovery", self.usb.tool("irecovery") or "missing"),
+                    ("usbmuxd", "not needed for recovery or DFU"),
+                    ("unlock", "not needed for recovery or DFU"),
+                ],
+                label_width=9,
+            )
+            self.console.blank()
+            self.console.say(f"run: {launcher()} install-dependencies")
+            self.console.say(f"and watch it with: {launcher()} detect --watch")
+            return 1
+
+        self.console.fail("no phone found over USB")
+        self.console.rows(
+            [
+                ("mode", "recovery and DFU are read without unlocking"),
+                ("cable", "data cable in a direct port, not charge-only or a hub"),
+                ("usbmuxd", "a booted phone needs it: sudo systemctl enable --now usbmuxd"),
+                ("udev", "replug after installing so the new rules apply"),
+            ],
+            label_width=8,
+        )
+        self.console.blank()
+        self.console.say(f"run: {launcher()} diagnose")
+        self.console.say(f"when the phone appears, enter recovery by hand, then run guide dfu again")
+        return 1
+
+    def recovery(self, target):
+        devices = self.usb.normal_devices()
+        if len(devices) > 1 and not target.udid:
+            self.console.fail("several phones are connected; pass --udid")
+            return False
+        if not target.udid:
+            self.console.fail("this phone has no UDID")
+            return False
+        if self.usb.paired(target.udid) is False:
+            self.console.say("pairing now; tap Trust on the phone")
+            if self.usb.pair(target.udid) not in (0, None):
+                self.console.warn("pairing did not finish")
+        entered = self.usb.enter_recovery(target.udid)
+        if entered is None:
+            self.console.fail("ideviceenterrecovery is missing")
+            self.console.say(f"run: {launcher()} install-dependencies")
+            return False
+        if not entered:
+            self.console.fail("ideviceenterrecovery failed")
+            self.console.say("unlock the phone and tap Trust, then run guide dfu again")
+            return False
+        report = self.detector.wait((RECOVERY,), 15)
+        if report is None:
+            self.console.warn("the command ran but USB still shows no recovery")
+            self.console.say(f"check it with: {launcher()} detect --watch")
+            return False
+        self.console.ok(f"detector: {report.label()}")
+        return True
+
+    def reset(self):
+        executable = self.usb.tool("irecovery")
+        if not executable:
+            self.console.warn("irecovery is missing; the reset cannot be sent")
+            return False
+        result = self.programs.run([executable, "-c", "reset"])
+        if result.code != 0:
+            self.console.warn("the reset failed; if the phone stays put, run guide dfu again")
+            return False
+        return True
+
+    def run(self, udid=None):
+        self.console.heading("DFU mode")
+        self.console.say("the screen stays black while iBoot is not running")
+        self.console.blank()
+
+        report = self.detector.current()
+        if report.mode == DFU:
+            self.console.ok(f"detector: {report.label()}")
+            self.console.say("the phone is already in DFU; no buttons are needed")
+            return 0
+
+        if not self.console.interactive():
+            self.manual(udid)
+            self.console.blank()
+            self.console.say("run this again in a terminal for the live countdown")
+            return 0
+
+        target = self.find(udid)
+        if target is None:
+            return self.missing(udid)
+
+        buttons = buttons_for(target.cpid, target.board, target.model)
+        if buttons is None:
+            self.console.rows(
+                [("model", target.model or "unknown"), ("chip", "not reported over USB")],
+                label_width=7,
+            )
+            self.console.blank()
+            buttons = self.ask_buttons()
+            if buttons is None:
+                return 1
+
+        self.console.rows(
+            [
+                ("detector", report.label()),
+                ("model", target.model or "unknown"),
+                ("chip", chips.name_of(target.cpid)),
+                ("hold", buttons.hold),
+                ("then", f"release the {buttons.release} and keep the {buttons.keep}"),
+            ],
+            label_width=9,
+        )
+        self.console.blank()
+
+        if target.mode == NORMAL:
+            self.console.say("switching the phone to recovery over usbmuxd; no buttons are needed")
+            self.console.say("nothing is erased; iBoot only reboots")
+            self.console.blank()
+            if not self.recovery(target):
+                self.console.blank()
+                self.recovery_steps()
+                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
+                return 1
+        else:
+            self.console.ok(f"detector: {self.detector.current().label()}")
+
+        self.console.blank()
+        self.console.say("keep the phone connected; the countdown starts on Enter")
+        self.console.blank()
+        if not self.console.enter("Press Enter when ready for DFU"):
+            self.console.warn("no input; run the steps by hand")
+            self.console.blank()
+            self.manual(udid)
+            return 0
+        self.console.blank()
+
+        self.console.countdown(f"hold {buttons.hold}", 4, at=2, action=self.reset)
+        self.console.blank()
+        self.console.say(f"now release the {buttons.release} but keep holding the {buttons.keep}")
+        self.console.blank()
+        self.console.countdown(f"keep holding {buttons.keep}", 10)
+        self.console.blank()
+
+        checked = self.detector.wait((DFU,), 8)
+        if checked is not None:
+            self.console.ok(f"detector: {checked.label()}")
+            self.console.say("the phone waits in DFU; start a backend when you are ready")
+            return 0
+        self.console.fail("the phone did not report DFU")
+        self.console.say("if the Apple logo appeared, the countdown was too late; start again")
+        self.console.say(f"watch the mode with: {launcher()} detect --watch")
+        return 1

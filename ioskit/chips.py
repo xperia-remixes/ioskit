@@ -72,11 +72,13 @@ def parse_cpid(text):
         return None
 
 
-def volume_down_dfu(cpid, board):
+def volume_down_dfu(cpid, board=None, model=None):
     if cpid == 0x8015:
         return True
     if cpid != 0x8010:
         return False
+    if isinstance(model, str) and model.startswith("iPhone9,"):
+        return True
     if isinstance(board, str):
         return board.startswith(("D10", "D11", "D20", "D21"))
     return board in (0x08, 0x0A, 0x0C, 0x0E, 0x16)

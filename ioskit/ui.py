@@ -82,6 +82,14 @@ class Console:
             time.sleep(1)
         self.say(f"\r{f'{text} (0)':<{pad}}")
 
+    def enter(self, prompt):
+        self.say(prompt)
+        try:
+            input()
+        except EOFError:
+            return False
+        return True
+
     def ok(self, text):
         self.say(f"{self.paint('ok', GREEN)}   {text}")
 
@@ -114,15 +122,15 @@ class Console:
                 self.say(f"{' ' * (indent + 5)}{line}")
 
     def box(self, lines, title=None):
+        limit = min(68, self.columns - 4)
         content = []
         for line in lines:
-            content.extend(textwrap.wrap(line, self.columns - 6) or [""])
+            content.extend(textwrap.wrap(line, limit - 2) or [""])
 
         label = title or ""
-        inner = max([len(_plain(line)) for line in content] + [len(label)]) + 2
+        inner = max([len(_plain(line)) for line in content] + [0]) + 2
         inner = max(inner, len(label) + 2)
-        inner = max(inner, min(68, self.columns - 4))
-        inner = min(inner, self.columns - 4)
+        inner = min(inner, limit)
 
         if not self.unicode:
             edge = "+" + "-" * (inner + 2) + "+"

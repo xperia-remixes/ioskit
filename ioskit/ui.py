@@ -3,6 +3,7 @@ import re
 import shutil
 import sys
 import textwrap
+import time
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -57,14 +58,24 @@ class Console:
             return text
         return f"{code}{text}{RESET}"
 
-    def say(self, text=""):
-        print(text, file=self.stream)
+    def say(self, text="", end="\n"):
+        print(text, file=self.stream, end=end, flush=end != "\n")
 
     def blank(self):
         self.say()
 
     def heading(self, text):
         self.say(self.paint(text, BOLD))
+
+    def countdown(self, text, seconds):
+        if not self.stream.isatty():
+            self.say(f"{text} ({seconds})")
+            return
+        pad = max(40, len(text) + 8)
+        for value in range(seconds, -1, -1):
+            self.say(f"\r{f'{text} ({value})':<{pad}}", end="")
+            time.sleep(1)
+        self.say("")
 
     def ok(self, text):
         self.say(f"{self.paint('ok', GREEN)}   {text}")

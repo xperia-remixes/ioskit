@@ -32,9 +32,9 @@ class Programs:
             return Output(124, "", f"{argv[0]} timed out after {timeout}s")
         return Output(result.returncode, result.stdout or "", result.stderr or "")
 
-    def stream(self, argv):
+    def stream(self, argv, cwd=None):
         try:
-            return subprocess.call(argv)
+            return subprocess.call(argv, cwd=cwd)
         except OSError as exc:
             print(f"could not run {argv[0]}: {exc}", file=sys.stderr)
             return 127

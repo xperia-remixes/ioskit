@@ -4,11 +4,14 @@ import sys
 
 from . import __version__
 from .engine import Engine, Request
+from .jailbreaks import NAMES
 from .ui import CYAN, Console, launcher, width
 
 COMMANDS = (
     ("install-dependencies", "install-dependencies", ("install_dependencies",), "", "install the USB tools"),
+    ("install", "install", (), "<backend>", "install a jailbreak backend"),
     ("device", "device", (), "", "list devices, modes, chips and pairing"),
+    ("diagnose", "diagnose", (), "", "check USB, usbmuxd and udev"),
     ("sideload", "sideload", ("sideloading",), "<ipa>", "install an IPA on the connected phone"),
     ("compatibility", "compatibility", (), "", "routes by chip family"),
     ("guide", "guide", ("dfu-guide",), "[dfu|recovery]", "step-by-step boot modes"),
@@ -65,6 +68,9 @@ def help_page(console):
         "options",
         "  -h, --help              this page",
         "  -v, --version           version",
+        "  --install-checkra1n      install checkra1n",
+        "  --install-palera1n       install palera1n",
+        "  --install-surrealra1n    install surrealra1n",
         "",
         "examples",
     ]
@@ -76,7 +82,22 @@ def build(console):
     parser = argparse.ArgumentParser(prog=launcher(), add_help=False)
     parser.add_argument("-h", "--help", action=Help, console=console)
     parser.add_argument("-v", "--version", action="version", version=f"ioskit {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="command", required=True, parser_class=Parser)
+    parser.add_argument(
+        "--install-checkra1n",
+        action="store_true",
+        help="install checkra1n",
+    )
+    parser.add_argument(
+        "--install-palera1n",
+        action="store_true",
+        help="install palera1n",
+    )
+    parser.add_argument(
+        "--install-surrealra1n",
+        action="store_true",
+        help="install surrealra1n",
+    )
+    sub = parser.add_subparsers(dest="command", metavar="command", required=False, parser_class=Parser)
 
     parsers = {}
     for name, action, aliases, _, summary in COMMANDS:
@@ -90,6 +111,7 @@ def build(console):
         command.set_defaults(action=action)
         parsers[name] = command
 
+    parsers["install"].add_argument("backend", choices=NAMES, metavar="backend", help="backend to install")
     parsers["device"].add_argument("--udid", help="only this device")
     parsers["guide"].add_argument(
         "topic",
@@ -104,7 +126,7 @@ def build(console):
         action="store_true",
         help="sign and install with Impactor (plumesign)",
     )
-    parsers["run"].add_argument("backend", choices=("checkra1n",), help="backend to launch")
+    parsers["run"].add_argument("backend", choices=NAMES, metavar="backend", help="backend to launch")
     return parser
 
 
@@ -115,12 +137,24 @@ def main(argv=None):
         help_page(console)
         return 2
     args = build(console).parse_args(argv)
+    chosen = [name for name in NAMES if getattr(args, f"install_{name}", False)]
 
     if platform.system() != "Linux":
         console.fail("this build runs on Linux only")
         return 2
 
+    if chosen:
+        if len(chosen) > 1:
+            console.fail("pick one backend to install")
+            return 2
+        return Engine(console).handle(Request("install", {"backend": chosen[0]}))
+
     options = vars(args).copy()
-    action = options.pop("action")
+    action = options.pop("action", None)
     options.pop("command", None)
+    for name in NAMES:
+        options.pop(f"install_{name}", None)
+    if action is None:
+        help_page(console)
+        return 2
     return Engine(console).handle(Request(action, options))

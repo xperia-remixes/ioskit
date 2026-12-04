@@ -58,6 +58,44 @@ class Usb:
         pairs = parse_pairs(result.out)
         return pairs or None
 
+    def value(self, udid, key):
+        executable = self.tool("ideviceinfo")
+        if not executable:
+            return None
+        command = [executable, "-k", key]
+        if udid:
+            command += ["-u", udid]
+        result = self.programs.run(command)
+        if result.code != 0 or not result.out.strip():
+            return None
+        text = result.out.strip()
+        found = lookup(parse_pairs(text), key)
+        if found:
+            return found
+        return text.splitlines()[0].strip()
+
+    def ecid(self, udid):
+        value = self.value(udid, "UniqueChipID")
+        if not value:
+            return None
+        try:
+            number = int(value, 10)
+        except ValueError:
+            try:
+                number = int(value, 16)
+            except ValueError:
+                return value
+        return f"{number} (0x{number:X})"
+
+    def visible(self):
+        executable = self.tool("lsusb")
+        if not executable:
+            return None
+        result = self.programs.run([executable])
+        if result.code != 0:
+            return None
+        return "05ac:" in result.out.lower()
+
     def boot(self):
         executable = self.tool("irecovery")
         if not executable:

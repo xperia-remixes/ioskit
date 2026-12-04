@@ -12,7 +12,8 @@ for your Apple ID: Impactor's own CLI handles signing.
 - USB tools: `usbmuxd` and `ideviceinfo` from libimobiledevice; `irecovery` from libirecovery for
   DFU and recovery reports.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
-- Optional: `checkra1n` and `usbliter8ctl`.
+- For jailbreaks: `ioskit install checkra1n`, `palera1n` or `surrealra1n` sets up the one you pick.
+- Optional: `usbutils` for `lsusb` in `diagnose`, and `usbliter8ctl`.
 
 The entry point stops on Python older than 3.10 with a one-line message. On Windows and macOS only
 the help and version pages work; every other command refuses to run.
@@ -56,9 +57,9 @@ reports which tools resolved. `./install-dependencies.sh` runs the same command.
 
 | Distribution | Command it runs |
 | --- | --- |
-| Debian, Ubuntu, Mint | `sudo apt install -y usbmuxd libimobiledevice-utils irecovery ideviceinstaller` |
-| Fedora, RHEL, Rocky | `sudo dnf install -y usbmuxd libimobiledevice-utils libirecovery-utils ideviceinstaller` |
-| Arch, Manjaro | `sudo pacman -S --needed --noconfirm usbmuxd libimobiledevice` |
+| Debian, Ubuntu, Mint | `sudo apt install -y usbmuxd libimobiledevice-utils irecovery ideviceinstaller usbutils` |
+| Fedora, RHEL, Rocky | `sudo dnf install -y usbmuxd libimobiledevice-utils libirecovery-utils ideviceinstaller usbutils` |
+| Arch, Manjaro | `sudo pacman -S --needed --noconfirm usbmuxd libimobiledevice usbutils` |
 
 Arch keeps two of these in the AUR:
 
@@ -115,8 +116,9 @@ skip it.
 python3 ioskit.py device
 ```
 
-You should see the model, iOS version, chip and pairing state. If it says no tools, step 3 did not
-finish; if it sees the tools but no phone, step 4 is the place to look.
+You should see the model, iOS version, chip, ECID and pairing state. If it says no tools, step 3 did
+not finish; if it sees the tools but no phone, `python3 ioskit.py diagnose` names which host check is
+missing, and step 4 is the place to look.
 
 ### 7. Impactor CLI for signing
 
@@ -155,17 +157,26 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 | Command | Aliases | What it does |
 | --- | --- | --- |
 | `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package commands, asks first, then reports what resolved. |
-| `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, route and pairing. `--udid` limits the report to one device. |
+| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (official script) or `surrealra1n` (clone). |
+| `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, ECID, route and pairing. `--udid` limits the report to one device. |
+| `ioskit diagnose` | | Checks `lsusb`, usbmuxd, udev and the tool paths, then names what to fix. |
 | `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone when several are connected. |
 | `ioskit compatibility` | | Prints which exploit routes exist for each chip family. |
 | `ioskit guide [dfu\|recovery]` | `dfu-guide` | Prints the button steps for each boot mode; give `dfu` or `recovery` for one only. |
 | `ioskit usbliter8` | | Prints the RP2350 requirement and whether `usbliter8ctl` is installed. |
-| `ioskit run <backend>` | | Launches an installed backend. `checkra1n` is the only one in this build. |
+| `ioskit run <backend>` | | Launches `checkra1n`, `palera1n` or `surrealra1n`. |
+| `ioskit --install-checkra1n` | | Same as `ioskit install checkra1n`. |
+| `ioskit --install-palera1n` | | Same as `ioskit install palera1n`. |
+| `ioskit --install-surrealra1n` | | Same as `ioskit install surrealra1n`. |
 | `ioskit --help` | `-h` | The boxed command list. Also works on a command, for example `ioskit device --help`. |
 | `ioskit --version` | `-v` | Prints the version. |
 
 Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
 `install_dependencies`, `sideloading` and `dfu-guide`.
+
+`ioskit guide dfu` reads the connected chip and turns the button steps into a live countdown. On an
+iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side, then 10 seconds with
+Volume Down. A pipe or a redirect skips the timer and prints the steps instead.
 
 ### Exit status
 
@@ -222,6 +233,7 @@ device
   name     iPhone
   board    D22AP
   chip     A12 (0x8020)
+  ecid     1234567890 (0x499602D2)
   route    usbliter8 family: needs an RP2350 board
   pairing  paired
 ```
@@ -244,7 +256,7 @@ locked, cable, usbmuxd, or udev rules.
 
 | Route | Chips | What it means |
 | --- | --- | --- |
-| checkm8 | A7 - A11 | checkra1n can launch, on native Linux only. |
+| checkm8 | A7 - A11 | checkra1n and palera1n can launch on native Linux; surrealra1n downgrades. |
 | usbliter8 | A12, A13 | Needs an RP2350 board wired to the phone. |
 | none | S5L8720/8900/8920, A4 - A6X, A12X/A12Z, A14 and newer | Identified and reported, no route here. |
 
@@ -268,6 +280,16 @@ build is supported. Check the backend you actually run.
 - **`run checkra1n` does nothing**: it needs root and a checkra1n build from checkra.in.
 - **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
   command from the repository folder.
+- **The phone is not recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees
+  vendor `05ac`, whether usbmuxd is running, the tool paths, and any normal or boot-mode device.
+  A charge-only cable, a hub, a locked phone and missing udev rules are the usual causes. Replug
+  after installing, unlock and tap Trust, and run `sudo systemctl enable --now usbmuxd`.
+- **ECID is missing**: unlock and tap Trust, then check `ideviceinfo -k UniqueChipID`. `device` and
+  `diagnose` read that key in normal mode.
+- **`palera1n` is not installed**: run `python3 ioskit.py install palera1n`. `checkra1n` comes from
+  the AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
+- **`palera1n` cannot find the phone**: stop the service and run usbmuxd in the foreground with
+  `sudo systemctl stop usbmuxd`, then `sudo usbmuxd -f -p` in another terminal.
 
 ## Layout
 
@@ -279,6 +301,7 @@ build is supported. Check the backend you actually run.
 | `ioskit/usb.py` | Device enumeration, modes, pairing, usbmuxd. |
 | `ioskit/programs.py` | Tool discovery, captured runs, interactive launches. |
 | `ioskit/installer.py` | Distribution detection and package installs. |
+| `ioskit/jailbreaks.py` | checkra1n, palera1n and surrealra1n install and launch. |
 | `ioskit/sideload.py` | IPA checks, Impactor signing, `ideviceinstaller`. |
 | `ioskit/chips.py` | CPIDs, chip families and routes. |
 | `ioskit/ui.py` | Colors, aligned output and boxes. |

@@ -2,13 +2,12 @@ from dataclasses import dataclass, field
 
 from . import chips
 from .chips import CHECKM8, UNSUPPORTED, USBLITER8
-from .installer import Installer, is_root
+from .installer import Installer
+from .jailbreaks import NAMES as BACKENDS, Jailbreaks
 from .programs import Programs
 from .sideload import Sideloader
 from .ui import launcher
 from .usb import Usb, lookup
-
-BACKENDS = ("checkra1n",)
 
 
 @dataclass(frozen=True)
@@ -31,9 +30,12 @@ class Engine:
         self.usb = Usb(self.programs)
         self.installer = Installer(console, self.programs, self.usb)
         self.sideloader = Sideloader(console, self.programs, self.usb)
+        self.jailbreaks = Jailbreaks(console, self.programs)
         self.routes = {
             "install-dependencies": self.install_dependencies,
+            "install": self.install,
             "device": self.device,
+            "diagnose": self.diagnose,
             "compatibility": self.compatibility,
             "guide": self.guide,
             "usbliter8": self.usbliter8,
@@ -50,6 +52,13 @@ class Engine:
 
     def install_dependencies(self, request):
         return self.installer.install()
+
+    def install(self, request):
+        backend = request.text("backend")
+        if not backend:
+            self.console.fail("missing the backend")
+            return 2
+        return self.jailbreaks.install(backend)
 
     def device(self, request):
         udid = request.text("udid")
@@ -107,6 +116,7 @@ class Engine:
             pairing = "paired" if state else "not paired"
 
         cpid = chips.decimal_cpid(lookup(info, "ChipID"))
+        ecid = self.usb.ecid(device.udid) or "not reported"
         self.console.heading("device")
         self.console.rows(
             [
@@ -117,6 +127,7 @@ class Engine:
                 ("name", lookup(info, "DeviceName") or "-"),
                 ("board", lookup(info, "HardwareModel") or "-"),
                 ("chip", chips.name_of(cpid)),
+                ("ecid", ecid),
                 ("route", chips.route_of(cpid)),
                 ("pairing", pairing),
             ],
@@ -163,7 +174,7 @@ class Engine:
         self.console.heading("back end")
         self.console.table(
             [
-                ("checkm8", "checkra1n is launched only on native Linux, usually as root"),
+                ("checkm8", "checkra1n and palera1n launch on native Linux; surrealra1n downgrades"),
                 ("usbliter8", "needs an RP2350 board wired to the phone's data lines"),
             ],
             label_width=12,
@@ -177,46 +188,147 @@ class Engine:
         self.console.blank()
 
         if topic in (None, "recovery"):
-            self.console.heading("recovery mode")
-            self.console.say("iBoot runs and the screen shows the connect-to-computer graphic")
+            self.recovery_guide()
+        if topic == "dfu":
+            return self.dfu_guide(True)
+        if topic is None:
+            self.dfu_guide(False)
+        return 0
+
+    def recovery_guide(self):
+        self.console.heading("recovery mode")
+        self.console.say("iBoot runs and the screen shows the connect-to-computer graphic")
+        self.console.blank()
+        self.console.table(
+            [
+                ("iPhone 8 and later", "press and release Volume Up, press and release Volume Down, then hold Side until the graphic appears"),
+                ("iPhone 7 / 7 Plus", "hold Volume Down and Side together until the graphic appears"),
+                ("iPhone 6s and earlier", "hold Home and Side (or Top) together until the graphic appears"),
+            ],
+            label_width=21,
+        )
+        self.console.blank()
+
+    def dfu_guide(self, timer):
+        self.console.heading("DFU mode")
+        self.console.say("the screen stays black and iBoot is not running")
+        self.console.blank()
+        buttons = self.dfu_buttons()
+
+        if buttons is None:
+            self.console.say("connect the phone, then use the set that matches its buttons")
             self.console.blank()
             self.console.table(
                 [
-                    ("iPhone 8 and later", "press and release Volume Up, press and release Volume Down, then hold Side until the graphic appears"),
-                    ("iPhone 7 / 7 Plus", "hold Volume Down and Side together until the graphic appears"),
-                    ("iPhone 6s and earlier", "hold Home and Side (or Top) together until the graphic appears"),
+                    ("iPhone 8 and later", "hold Volume Down and Side for 4 seconds, release Side and keep Volume Down for 10 seconds"),
+                    ("iPhone 7 / 7 Plus", "hold Volume Down and Side for 4 seconds, release Side and keep Volume Down for 10 seconds"),
+                    ("iPhone 6s and earlier", "hold Home and Side (or Top) for 4 seconds, release Side (or Top) and keep Home for 10 seconds"),
                 ],
                 label_width=21,
             )
             self.console.blank()
+            self.console.say("the screen must stay black")
+            self.console.say(f"check the mode with: {launcher()} device")
+            return 0
 
-        if topic in (None, "dfu"):
-            self.console.heading("DFU mode")
-            self.console.say("the screen stays black and iBoot is not running")
+        first, second = buttons
+        if timer:
+            self.console.say("connect by cable, then hold both buttons when the timer starts")
             self.console.blank()
+            self.console.countdown(f"hold {first}", 4)
+            self.console.blank()
+            self.console.countdown(f"keep holding {second}", 10)
+        else:
             self.console.steps(
-                "iPhone 8 and later",
+                first,
                 [
-                    "connect by cable and press and release Volume Up",
-                    "press and release Volume Down",
-                    "hold Side until the screen goes black, keep holding",
-                    "while still holding Side, hold Volume Down for 5 seconds",
-                    "release Side but keep Volume Down for about 10 seconds",
-                    "the screen must stay black",
+                    f"hold {first} for 4 seconds",
+                    f"release the side or power button, then keep holding the {second} for 10 seconds",
+                    "the screen must stay black the whole time",
                 ],
             )
-            self.console.table(
-                [
-                    ("iPhone 7 / 7 Plus", "hold Side and Volume Down for about 8 seconds, release Side, keep Volume Down for about 5 more seconds"),
-                    ("iPhone 6s and earlier", "hold Home and Side (or Top) for about 8 seconds, release Side (or Top), keep Home for about 5 more seconds"),
-                ],
-                label_width=21,
-            )
-            self.console.blank()
-
-        self.console.say("leave either mode: hold Side (or Home) until the Apple logo appears")
+        self.console.blank()
+        self.console.say("if the Apple logo appears, start again")
         self.console.say(f"check the mode with: {launcher()} device")
         return 0
+
+    def dfu_buttons(self):
+        boot = self.usb.boot_device()
+        if boot is not None:
+            values = boot.boot
+            cpid = chips.parse_cpid(lookup(values, "CPID"))
+            bdid = chips.parse_cpid(lookup(values, "BDID"))
+            if cpid is None:
+                return None
+            volume = cpid == 0x8015 or (
+                cpid == 0x8010 and bdid in (0x08, 0x0A, 0x0C, 0x0E, 0x16)
+            )
+        else:
+            devices = self.usb.normal_devices()
+            if not devices:
+                return None
+            info = devices[0].info
+            cpid = chips.decimal_cpid(lookup(info, "ChipID"))
+            board = lookup(info, "HardwareModel") or ""
+            if cpid is None:
+                return None
+            volume = cpid == 0x8015 or (
+                cpid == 0x8010 and board.startswith(("D10", "D11", "D20", "D21"))
+            )
+
+        if volume:
+            return "volume down + side button", "volume down button"
+        return "home + power button", "home button"
+
+    def diagnose(self, request):
+        info = self.usb.tool("ideviceinfo")
+        recovery = self.usb.tool("irecovery")
+        devices = self.usb.normal_devices()
+        boot = self.usb.boot_device()
+        visible = self.usb.visible()
+        state = self.usb.usbmuxd()
+
+        if visible is None:
+            usb = "lsusb missing"
+        elif visible:
+            usb = "Apple device visible"
+        else:
+            usb = "no Apple device visible"
+        if state is None:
+            daemon = "state unknown"
+        elif state:
+            daemon = "running"
+        else:
+            daemon = "not running"
+
+        self.console.heading("USB checks")
+        self.console.rows(
+            [
+                ("ideviceinfo", info or "missing"),
+                ("irecovery", recovery or "missing"),
+                ("usbmuxd", daemon),
+                ("lsusb", usb),
+                ("devices", str(len(devices)) if devices else "none"),
+                ("boot mode", "yes" if boot else "no"),
+            ],
+            label_width=12,
+        )
+        self.console.blank()
+
+        if not info:
+            self.console.warn("ideviceinfo is missing")
+            self.console.say(f"run: {launcher()} install-dependencies")
+        if devices or boot:
+            self.console.ok("the phone is reachable")
+            return 0
+
+        self.console.fail("no phone over USB")
+        if visible is False:
+            self.console.say("lsusb sees no Apple device: use a data cable in a direct port, not a hub")
+        self.console.say("unlock the phone and tap Trust when it asks")
+        self.console.say("replug after installing so the udev rules apply")
+        self.console.say("start usbmuxd: sudo systemctl enable --now usbmuxd")
+        return 1
 
     def usbliter8(self, request):
         self.console.heading("usbliter8")
@@ -247,17 +359,4 @@ class Engine:
         if backend not in BACKENDS:
             self.console.fail(f"unknown backend: {backend}")
             return 2
-
-        executable = self.programs.find(backend)
-        if not executable:
-            self.console.fail(f"{backend} is not installed")
-            self.console.rows([("builds", "https://checkra.in/")], label_width=8)
-            return 2
-
-        self.console.say(f"launch: {executable}")
-        if not self.console.confirm("launch"):
-            return 1
-        if not is_root():
-            self.console.warn("checkra1n normally needs root; use sudo if it refuses")
-        code = self.programs.stream([executable])
-        return 0 if code == 0 else 2
+        return self.jailbreaks.run(backend)

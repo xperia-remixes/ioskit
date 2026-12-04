@@ -1,12 +1,12 @@
 import os
 
 REQUIRED = ("irecovery", "ideviceinfo")
-EXTRAS = ("ideviceinstaller", "plumesign")
+EXTRAS = ("ideviceinstaller", "plumesign", "lsusb")
 
 PACKAGES = {
-    "apt-get": ["usbmuxd", "libimobiledevice-utils", "irecovery", "ideviceinstaller"],
-    "dnf": ["usbmuxd", "libimobiledevice-utils", "libirecovery-utils", "ideviceinstaller"],
-    "pacman": ["usbmuxd", "libimobiledevice"],
+    "apt-get": ["usbmuxd", "libimobiledevice-utils", "irecovery", "ideviceinstaller", "usbutils"],
+    "dnf": ["usbmuxd", "libimobiledevice-utils", "libirecovery-utils", "ideviceinstaller", "usbutils"],
+    "pacman": ["usbmuxd", "libimobiledevice", "usbutils"],
 }
 
 AUR = {"pacman": ("libirecovery", "irecovery")}
@@ -149,9 +149,9 @@ class Installer:
             self.console.fail("no supported package manager")
             self.console.rows(
                 [
-                    ("Debian", "sudo apt install usbmuxd libimobiledevice-utils irecovery"),
-                    ("Fedora", "sudo dnf install usbmuxd libimobiledevice-utils libirecovery-utils"),
-                    ("Arch", "sudo pacman -S usbmuxd libimobiledevice"),
+                    ("Debian", "sudo apt install usbmuxd libimobiledevice-utils irecovery usbutils"),
+                    ("Fedora", "sudo dnf install usbmuxd libimobiledevice-utils libirecovery-utils usbutils"),
+                    ("Arch", "sudo pacman -S usbmuxd libimobiledevice usbutils"),
                     ("Arch AUR", "yay -S libirecovery"),
                 ],
                 label_width=8,

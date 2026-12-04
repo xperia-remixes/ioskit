@@ -4,10 +4,12 @@ REQUIRED = ("irecovery", "ideviceinfo")
 EXTRAS = ("ideviceinstaller", "plumesign")
 
 PACKAGES = {
-    "apt-get": ["libimobiledevice-utils", "irecovery", "ideviceinstaller"],
-    "dnf": ["libimobiledevice-utils", "libirecovery-utils", "ideviceinstaller"],
-    "pacman": ["libimobiledevice", "libirecovery"],
+    "apt-get": ["usbmuxd", "libimobiledevice-utils", "irecovery", "ideviceinstaller"],
+    "dnf": ["usbmuxd", "libimobiledevice-utils", "libirecovery-utils", "ideviceinstaller"],
+    "pacman": ["usbmuxd", "libimobiledevice"],
 }
+
+AUR = {"pacman": ("libirecovery", "irecovery")}
 
 DISTROS = {
     "debian": "apt-get",
@@ -53,11 +55,33 @@ class Installer:
         self.programs = programs
         self.usb = usb
 
+    def helper(self):
+        for name in ("yay", "paru"):
+            executable = self.programs.find(name)
+            if executable:
+                return executable
+        return None
+
+    def daemon(self):
+        if self.programs.find("usbmuxd"):
+            return True
+        if any(os.path.exists(path) for path in ("/usr/sbin/usbmuxd", "/usr/bin/usbmuxd")):
+            return True
+        executable = self.programs.find("systemctl")
+        if not executable:
+            return False
+        result = self.programs.run([executable, "list-unit-files", "usbmuxd.service"])
+        return "usbmuxd.service" in result.out
+
     def report(self):
-        self.console.rows(
-            [(name, self.programs.find(name) or "missing") for name in REQUIRED + EXTRAS],
-            label_width=18,
-        )
+        pairs = [(name, self.programs.find(name) or "missing") for name in REQUIRED + EXTRAS]
+        state = self.usb.usbmuxd()
+        if state is None:
+            running = "unknown"
+        else:
+            running = "running" if state else "not running"
+        pairs.append(("usbmuxd", running))
+        self.console.rows(pairs, label_width=18)
 
     def manager(self):
         release = os_release()
@@ -84,11 +108,15 @@ class Installer:
         return command
 
     def hints(self):
+        no_recovery = not self.programs.find("irecovery")
         missing = not (self.programs.find("ideviceinstaller") or self.programs.find("plumesign"))
         stopped = self.usb.usbmuxd() is False
-        if not missing and not stopped:
+        if not no_recovery and not missing and not stopped:
             return
         self.console.blank()
+        if no_recovery:
+            self.console.warn("irecovery is missing; DFU and recovery reports need it")
+            self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
         if missing:
             self.console.say("no sideloading tool yet; pick one:")
             self.console.rows(
@@ -105,7 +133,7 @@ class Installer:
             self.console.say("start it with: sudo systemctl enable --now usbmuxd")
 
     def install(self):
-        if all(self.programs.find(name) for name in REQUIRED):
+        if all(self.programs.find(name) for name in REQUIRED) and self.daemon():
             self.console.ok("the USB tools are already installed")
             self.report()
             self.hints()
@@ -116,9 +144,10 @@ class Installer:
             self.console.fail("no supported package manager")
             self.console.rows(
                 [
-                    ("Debian", "sudo apt install libimobiledevice-utils irecovery"),
-                    ("Fedora", "sudo dnf install libimobiledevice-utils libirecovery-utils"),
-                    ("Arch", "sudo pacman -S libimobiledevice libirecovery"),
+                    ("Debian", "sudo apt install usbmuxd libimobiledevice-utils irecovery"),
+                    ("Fedora", "sudo dnf install usbmuxd libimobiledevice-utils libirecovery-utils"),
+                    ("Arch", "sudo pacman -S usbmuxd libimobiledevice"),
+                    ("Arch AUR", "yay -S libirecovery"),
                 ],
                 label_width=8,
             )
@@ -132,6 +161,13 @@ class Installer:
         self.console.say(f"package manager: {manager}")
         self.console.say("this will run:")
         self.console.say(f"  {' '.join(command)}")
+        entry = AUR.get(manager)
+        if entry and not self.programs.find(entry[1]):
+            helper = self.helper()
+            if helper:
+                self.console.say(f"  {helper} -S --needed --noconfirm {entry[0]}")
+            else:
+                self.console.say(f"  (then install {entry[0]} from the AUR)")
         self.console.blank()
         if not self.console.confirm("install"):
             return 1
@@ -142,7 +178,28 @@ class Installer:
             self.console.fail(f"{manager} exited with {code}")
             return 2
 
+        self.aur(manager)
         self.console.blank()
         self.report()
         self.hints()
-        return 0 if all(self.programs.find(name) for name in REQUIRED) else 2
+        return 0 if all(self.programs.find(name) for name in REQUIRED) and self.daemon() else 2
+
+    def aur(self, manager):
+        entry = AUR.get(manager)
+        if not entry or self.programs.find(entry[1]):
+            return
+        package = entry[0]
+        helper = self.helper()
+        self.console.blank()
+        if helper is None or is_root():
+            if is_root():
+                self.console.warn("run the AUR step as your user, not root")
+            else:
+                self.console.warn(f"{package} comes from the AUR")
+            self.console.rows([("install", f"yay -S {package}")], label_width=8)
+            return
+        command = [helper, "-S", "--needed", "--noconfirm", package]
+        self.console.say(f"AUR: {' '.join(command)}")
+        code = self.programs.stream(command)
+        if code != 0:
+            self.console.warn(f"{helper} exited with {code}")

@@ -9,7 +9,7 @@ for your Apple ID: Impactor's own CLI handles signing.
 ## Requirements
 
 - Linux, Python 3.10 or newer, no Python packages.
-- USB tools: `irecovery` from libirecovery and `ideviceinfo` from libimobiledevice.
+- USB tools: `usbmuxd`, `ideviceinfo` from libimobiledevice and `irecovery` from libirecovery.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
 - Optional: `checkra1n` and `usbliter8ctl`.
 
@@ -34,7 +34,8 @@ Copying the folder over works too: only `ioskit.py` and `ioskit/` are needed. A 
 python3 --version
 ```
 
-3.10 or newer is required. If yours is older, install a current Python first:
+3.10 or newer is required. Ubuntu 22.04+, Debian 12+, Fedora 35+ and current Arch already ship it.
+On an older release, use pyenv or a backport; `apt install python3` alone will not get you there.
 
 | Distribution | Command |
 | --- | --- |
@@ -48,27 +49,29 @@ python3 --version
 python3 ioskit.py install-dependencies
 ```
 
-It detects the distribution, prints the exact package command, waits for you to type `install`, then
+It detects the distribution, prints the exact package commands, waits for you to type `install`, then
 reports which tools resolved. `./install-dependencies.sh` runs the same command.
 
 | Distribution | Command it runs |
 | --- | --- |
-| Debian, Ubuntu, Mint | `sudo apt install -y libimobiledevice-utils irecovery ideviceinstaller` |
-| Fedora, RHEL, Rocky | `sudo dnf install -y libimobiledevice-utils libirecovery-utils ideviceinstaller` |
-| Arch, Manjaro | `sudo pacman -S --needed --noconfirm libimobiledevice libirecovery` |
+| Debian, Ubuntu, Mint | `sudo apt install -y usbmuxd libimobiledevice-utils irecovery ideviceinstaller` |
+| Fedora, RHEL, Rocky | `sudo dnf install -y usbmuxd libimobiledevice-utils libirecovery-utils ideviceinstaller` |
+| Arch, Manjaro | `sudo pacman -S --needed --noconfirm usbmuxd libimobiledevice` |
 
-On Arch, `ideviceinstaller` is an AUR package:
+Arch keeps two of these in the AUR:
 
 ```bash
-yay -S ideviceinstaller
+yay -S libirecovery ideviceinstaller
 ```
 
-You can skip it there because `plumesign` installs apps as well.
+`install-dependencies` runs `yay` or `paru` for `libirecovery` when one of them is installed, and
+prints the command when neither is. `ideviceinstaller` is optional there because `plumesign` installs
+apps as well.
 
 ### 4. Make the phone visible
 
-usbmuxd talks to a booted iPhone over USB. Most distributions start it when the phone is plugged in;
-if not:
+Step 3 installs `usbmuxd`, the daemon that talks to a booted iPhone over USB. Most distributions start
+it when the phone is plugged in; if not:
 
 ```bash
 sudo systemctl enable --now usbmuxd
@@ -99,7 +102,9 @@ sudo ln -s "$PWD/ioskit.py" /usr/local/bin/ioskit
 ioskit --help
 ```
 
-The launcher resolves the symlink, so the package is still found after linking.
+The launcher resolves the symlink, so the package is still found after linking. That step is optional:
+since the rest of this README writes `ioskit`, use `python3 ioskit.py` with the same arguments if you
+skip it.
 
 ### 6. Check the phone
 
@@ -112,7 +117,7 @@ finish; if it sees the tools but no phone, step 4 is the place to look.
 
 ### 7. Impactor CLI for signing
 
-Grab `plumesign-linux-*` from
+Grab `plumesign-linux-x86_64` or `plumesign-linux-aarch64` (match your machine) from
 [github.com/claration/Impactor/releases](https://github.com/claration/Impactor/releases), rename it
 to `plumesign`, make it executable with `chmod +x plumesign`, put it on your `PATH`, and sign in once:
 
@@ -141,9 +146,12 @@ It asks for confirmation and normally needs root.
 
 ## Command list
 
+The table uses `ioskit` for readability. If you skipped the symlink in step 5, run
+`python3 ioskit.py` followed by the same arguments.
+
 | Command | Aliases | What it does |
 | --- | --- | --- |
-| `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package command, asks first, then reports what resolved. |
+| `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package commands, asks first, then reports what resolved. |
 | `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, route and pairing. `--udid` limits the report to one device. |
 | `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone when several are connected. |
 | `ioskit compatibility` | | Prints which exploit routes exist for each chip family. |
@@ -161,8 +169,8 @@ Every command accepts `-h` or `--help`. Aliases are interchangeable with their c
 | Status | Meaning |
 | --- | --- |
 | `0` | The command finished. |
-| `1` | Nothing was changed: no device was found, or a confirmation was declined. |
-| `2` | Usage error, unsupported platform, missing tool, bad IPA, or a backend failed. |
+| `1` | Nothing was changed: no device was there to report, or a confirmation was declined. |
+| `2` | The command could not run or finish: usage error, unsupported platform, missing tool, bad IPA, or a backend failure. |
 
 ## Sideloading
 
@@ -208,7 +216,7 @@ device
   mode     normal (iOS running)
   model    iPhone11,2
   ios      16.7.10 (20H350)
-  name     Adnan's iPhone
+  name     iPhone
   board    D22AP
   chip     A12 (0x8020)
   route    usbliter8 family: needs an RP2350 board
@@ -247,6 +255,8 @@ build is supported. Check the backend you actually run.
   `systemctl status usbmuxd`. Replug after installing so udev rules load.
 - **Arch cannot find `ideviceinstaller`**: it is in the AUR (`yay -S ideviceinstaller`), or let
   `sideload` fall back to `plumesign`.
+- **Arch: `irecovery` is missing**: `libirecovery` is in the AUR (`yay -S libirecovery`); the rest of
+  the tools come from `pacman`.
 - **`plumesign` says no account**: run `plumesign account login`, then
   `plumesign account list` to confirm it is selected.
 - **`plumesign` fails during signing**: read its own message; a wrong password, a missing 2FA code and

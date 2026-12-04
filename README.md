@@ -149,7 +149,8 @@ python3 ioskit.py install checkra1n
 sudo python3 ioskit.py run checkra1n
 ```
 
-It asks for confirmation. Install it as your user, not root.
+It asks for confirmation. Install it as your user, not root. `checkra1n` supports iOS 14.8.1 or
+older; on iOS 15 or newer use `palera1n`.
 
 ## Command list
 
@@ -164,7 +165,7 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 | `ioskit diagnose` | | Checks `lsusb`, usbmuxd, udev and the tool paths, then names what to fix. |
 | `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone when several are connected. |
 | `ioskit compatibility` | | Prints which exploit routes exist for each chip family. |
-| `ioskit guide [dfu\|recovery]` | `dfu-guide` | Prints the button steps for each boot mode; give `dfu` or `recovery` for one only. |
+| `ioskit guide [dfu\|recovery] [--udid UDID]` | `dfu-guide` | Prints boot-mode steps; `dfu` switches the phone to recovery and runs the timer. |
 | `ioskit usbliter8` | | Prints the RP2350 requirement and whether `usbliter8ctl` is installed. |
 | `ioskit run <backend>` | | Launches `checkra1n`, `palera1n` or `surrealra1n`. |
 | `ioskit --install-checkra1n` | | Same as `ioskit install checkra1n`. |
@@ -176,10 +177,10 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
 `install_dependencies`, `sideloading` and `dfu-guide`.
 
-`ioskit guide dfu` reads the connected chip, switches a normal phone into recovery, then runs a live
-countdown. On an iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side, resets the
-phone mid-count, then counts 10 seconds with Volume Down. A pipe or a redirect skips the timer and
-prints the steps instead.
+`ioskit guide dfu` reads the connected chip and asks before switching a normal phone into recovery;
+use `--udid` when several are connected. On an iPhone 8, 8 Plus or X (A11) it counts 4 seconds with
+Volume Down + Side, resets the phone mid-count, then counts 10 seconds with Volume Down. A pipe or a
+redirect skips the timer and prints the steps instead.
 
 ### Exit status
 
@@ -247,7 +248,7 @@ A phone in DFU:
 device
   mode     DFU (iBSS)
   chip     A11 (0x8015)
-  route    checkm8 family: checkra1n on all, palera1n on A8-A11; surrealra1n downgrades
+  route    checkm8: checkra1n (iOS 14.8.1 max), palera1n (A8-A11); surrealra1n downgrades
   model    iPhone10,3
   ecid     0x1A2B3C4D5E6F7080
 ```
@@ -259,7 +260,7 @@ locked, cable, usbmuxd, or udev rules.
 
 | Route | Chips | What it means |
 | --- | --- | --- |
-| checkm8 | A7 - A11 | checkra1n launches on all; palera1n adds A8-A11; surrealra1n downgrades. |
+| checkm8 | A7 - A11 | checkra1n up to iOS 14.8.1; palera1n adds A8-A11; surrealra1n downgrades. |
 | usbliter8 | A12, A13 | Needs an RP2350 board wired to the phone. |
 | none | S5L8720/8900/8920, A4 - A6X, A12X/A12Z, A14 and newer | Identified and reported, no route here. |
 
@@ -279,9 +280,11 @@ build is supported. Check the backend you actually run.
   `plumesign account list` to confirm it is selected.
 - **`plumesign` fails during signing**: read its own message; a wrong password, a missing 2FA code and
   a free-account limit all surface there.
-- **Several phones connected**: list them with `ioskit device`, then pass `--udid`.
+- **Several phones connected**: list them with `ioskit device`, then pass `--udid` to `device` or
+  `guide dfu`.
 - **`run checkra1n` does nothing**: it needs root and a checkra1n build. Install the AUR
-  package with `python3 ioskit.py install checkra1n`, then run it with `sudo`.
+  package with `python3 ioskit.py install checkra1n`, then run it with `sudo`. It supports
+  iOS 14.8.1 or older; on iOS 15+ use `palera1n`.
 - **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
   command from the repository folder.
 - **The phone is not recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees
@@ -294,6 +297,8 @@ build is supported. Check the backend you actually run.
   the AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
 - **`palera1n` cannot find the phone**: stop the service and run usbmuxd in the foreground with
   `sudo systemctl stop usbmuxd`, then `sudo usbmuxd -f -p` in another terminal.
+- **`palera1n` stops on an iPhone 8**: disable the passcode; A11 needs it off, and after an iOS 16
+  restore it must never have been set.
 - **`guide dfu` cannot switch to recovery**: install `ideviceenterrecovery` with
   `install-dependencies`, or enter recovery by hand and run the guide again.
 

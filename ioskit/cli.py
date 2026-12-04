@@ -119,6 +119,7 @@ def build(console):
         choices=("dfu", "recovery"),
         help="show one mode only",
     )
+    parsers["guide"].add_argument("--udid", help="switch this device")
     parsers["sideload"].add_argument("ipa", help="path to the .ipa file")
     parsers["sideload"].add_argument("--udid", help="install on this device")
     parsers["sideload"].add_argument(

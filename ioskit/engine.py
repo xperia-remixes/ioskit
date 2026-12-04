@@ -24,6 +24,16 @@ class Request:
         return bool(self.options.get(name))
 
 
+def checkra1n_ios(version):
+    if not version:
+        return True
+    try:
+        major, minor = (int(part) for part in version.split(".")[:2])
+    except ValueError:
+        return True
+    return (major, minor) <= (14, 8)
+
+
 class Engine:
     def __init__(self, console):
         self.console = console
@@ -175,7 +185,7 @@ class Engine:
         self.console.heading("back end")
         self.console.table(
             [
-                ("checkm8", "checkra1n launches on all; palera1n adds A8-A11; surrealra1n downgrades"),
+                ("checkm8", "checkra1n up to iOS 14.8.1; palera1n adds A8-A11; surrealra1n downgrades"),
                 ("usbliter8", "needs an RP2350 board wired to the phone's data lines"),
             ],
             label_width=12,
@@ -184,6 +194,7 @@ class Engine:
 
     def guide(self, request):
         topic = request.text("topic")
+        udid = request.text("udid")
         self.console.say("restoring from DFU erases the phone.")
         self.console.say("ioskit never starts a restore or update itself.")
         self.console.say("a backend can downgrade after you confirm.")
@@ -192,9 +203,9 @@ class Engine:
         if topic in (None, "recovery"):
             self.recovery_guide()
         if topic == "dfu":
-            return self.dfu_guide(True)
+            return self.dfu_guide(True, udid)
         if topic is None:
-            self.dfu_guide(False)
+            self.dfu_guide(False, udid)
         return 0
 
     def recovery_guide(self):
@@ -211,14 +222,18 @@ class Engine:
         )
         self.console.blank()
 
-    def dfu_guide(self, timer):
+    def dfu_guide(self, timer, udid=None):
         self.console.heading("DFU mode")
         self.console.say("the screen stays black and iBoot is not running")
         self.console.blank()
         if timer and self.dfu_mode() == "DFU":
             self.console.ok("the phone is already in DFU; no buttons needed")
             return 0
-        buttons = self.dfu_buttons()
+        buttons = self.dfu_buttons(udid)
+
+        if buttons is None and udid:
+            self.console.fail(f"no normal-mode device with UDID {udid}")
+            return 1
 
         if buttons is None:
             self.console.say("connect the phone, then use the set that matches its buttons")
@@ -238,9 +253,13 @@ class Engine:
 
         first, second, release = buttons
         if timer and self.console.interactive():
+            normal = self.usb.normal_devices()
+            if not udid and len(normal) > 1:
+                self.console.fail("several phones connected; pass --udid")
+                return 1
             if self.dfu_mode() != "RECOVERY":
                 self.console.say("switching the phone to recovery first")
-                if not self.switch_recovery():
+                if not self.switch_recovery(udid):
                     self.console.warn("could not switch automatically")
                     self.console.blank()
                     self.recovery_guide()
@@ -280,9 +299,17 @@ class Engine:
         self.console.say(f"check the mode with: {launcher()} device")
         return 0
 
-    def switch_recovery(self):
+    def switch_recovery(self, udid=None):
         devices = self.usb.normal_devices()
+        if udid:
+            devices = [
+                device
+                for device in devices
+                if device.udid and device.udid.lower() == udid.lower()
+            ]
         if not devices or not devices[0].udid:
+            return False
+        if not self.console.confirm("recovery"):
             return False
         if not self.usb.enter_recovery(devices[0].udid):
             return False
@@ -309,7 +336,7 @@ class Engine:
             return None
         return (lookup(boot.boot, "MODE") or "").upper()
 
-    def dfu_buttons(self):
+    def dfu_buttons(self, udid=None):
         boot = self.usb.boot_device()
         if boot is not None:
             values = boot.boot
@@ -320,6 +347,12 @@ class Engine:
             volume = chips.volume_down_dfu(cpid, bdid)
         else:
             devices = self.usb.normal_devices()
+            if udid:
+                devices = [
+                    device
+                    for device in devices
+                    if device.udid and device.udid.lower() == udid.lower()
+                ]
             if not devices:
                 return None
             info = devices[0].info
@@ -337,7 +370,8 @@ class Engine:
         info = self.usb.tool("ideviceinfo")
         recovery = self.usb.tool("irecovery")
         enter = self.usb.tool("ideviceenterrecovery")
-        udev = self.usb.tool("udevadm")
+        udevadm = self.usb.tool("udevadm")
+        rules = getattr(self.usb, "udev", lambda: None)()
         devices = self.usb.normal_devices()
         boot = self.usb.boot_device()
         visible = self.usb.visible()
@@ -364,7 +398,8 @@ class Engine:
                 ("enter recovery", enter or "missing"),
                 ("usbmuxd", daemon),
                 ("lsusb", usb),
-                ("udev", udev or "udevadm missing"),
+                ("udevadm", udevadm or "missing"),
+                ("udev rules", "installed" if rules else "missing"),
                 ("devices", str(len(devices)) if devices else "none"),
                 ("boot mode", "yes" if boot else "no"),
             ],
@@ -377,8 +412,10 @@ class Engine:
             self.console.say(f"run: {launcher()} install-dependencies")
         if visible is None:
             self.console.say("lsusb is missing; install usbutils, then rerun diagnose")
-        if udev is None:
+        if udevadm is None:
             self.console.say("udevadm is missing; install udev (usually part of systemd)")
+        if rules is False:
+            self.console.say("udev rules are missing; reinstall usbmuxd, then replug")
         if enter is None:
             self.console.say("ideviceenterrecovery is missing; enter recovery by hand before guide dfu")
         if devices or boot:
@@ -422,4 +459,31 @@ class Engine:
         if backend not in BACKENDS:
             self.console.fail(f"unknown backend: {backend}")
             return 2
+
+        if backend == "checkra1n":
+            version = self.normal_version()
+            if version and not checkra1n_ios(version):
+                self.console.fail(f"checkra1n supports iOS 14.8.1 or older; this phone reports {version}")
+                self.console.say("use palera1n on iOS 15 or newer")
+                return 2
+        if backend == "palera1n":
+            state = self.passcode_state()
+            if state:
+                self.console.fail("palera1n needs the passcode off on A11")
+                self.console.say("disable the passcode, then run it again")
+                return 2
+            if state is None and self.usb.normal_devices():
+                self.console.warn("could not read whether the passcode is off")
         return self.jailbreaks.run(backend)
+
+    def normal_version(self):
+        devices = self.usb.normal_devices()
+        if not devices:
+            return None
+        return lookup(devices[0].info, "ProductVersion")
+
+    def passcode_state(self):
+        devices = self.usb.normal_devices()
+        if not devices:
+            return None
+        return self.usb.password_protected(devices[0].udid)

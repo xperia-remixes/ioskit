@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -133,6 +134,19 @@ class Usb:
             command += ["-u", udid]
         command.append("validate")
         return self.programs.run(command).code == 0
+
+    def password_protected(self, udid):
+        value = self.value(udid, "PasswordProtected")
+        if value is None:
+            return None
+        return value.strip().lower() == "true"
+
+    def udev(self):
+        for folder in ("/etc/udev/rules.d", "/usr/lib/udev/rules.d", "/lib/udev/rules.d"):
+            path = Path(folder)
+            if path.is_dir() and any(path.glob("*usbmuxd*")):
+                return True
+        return False
 
     def enter_recovery(self, udid):
         executable = self.tool("ideviceenterrecovery")

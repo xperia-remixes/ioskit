@@ -23,7 +23,7 @@ the help and version pages work; every other command refuses to run.
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/checkra1n-Team/ioskit.git
+git clone https://github.com/xperia-remixes/ioskit.git
 cd ioskit
 ```
 

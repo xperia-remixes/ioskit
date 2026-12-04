@@ -62,9 +62,10 @@ class Usb:
         executable = self.tool("ideviceinfo")
         if not executable:
             return None
-        command = [executable, "-k", key]
+        command = [executable]
         if udid:
             command += ["-u", udid]
+        command += ["-k", key]
         result = self.programs.run(command)
         if result.code != 0 or not result.out.strip():
             return None
@@ -127,18 +128,20 @@ class Usb:
         executable = self.tool("idevicepair")
         if not executable:
             return None
-        command = [executable, "validate"]
+        command = [executable]
         if udid:
             command += ["-u", udid]
+        command.append("validate")
         return self.programs.run(command).code == 0
 
     def pair(self, udid):
         executable = self.tool("idevicepair")
         if not executable:
             return None
-        command = [executable, "pair"]
+        command = [executable]
         if udid:
             command += ["-u", udid]
+        command.append("pair")
         return self.programs.stream(command)
 
     def usbmuxd(self):

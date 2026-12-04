@@ -72,10 +72,10 @@ class Console:
             self.say(f"{text} ({seconds})")
             return
         pad = max(40, len(text) + 8)
-        for value in range(seconds, -1, -1):
+        for value in range(seconds, 0, -1):
             self.say(f"\r{f'{text} ({value})':<{pad}}", end="")
             time.sleep(1)
-        self.say("")
+        self.say(f"\r{f'{text} (0)':<{pad}}")
 
     def ok(self, text):
         self.say(f"{self.paint('ok', GREEN)}   {text}")

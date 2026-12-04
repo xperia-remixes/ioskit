@@ -5,7 +5,7 @@ USBLITER8 = "usbliter8"
 UNSUPPORTED = "none"
 
 ROUTES = {
-    CHECKM8: "checkm8 family: checkra1n launcher (Linux only)",
+    CHECKM8: "checkm8 family: checkra1n and palera1n launchers (Linux only); surrealra1n downgrades",
     USBLITER8: "usbliter8 family: needs an RP2350 board",
     UNSUPPORTED: "no exploit route configured",
 }

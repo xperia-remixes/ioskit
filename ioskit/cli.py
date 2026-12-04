@@ -138,6 +138,7 @@ def main(argv=None):
         return 2
     args = build(console).parse_args(argv)
     chosen = [name for name in NAMES if getattr(args, f"install_{name}", False)]
+    action = getattr(args, "action", None)
 
     if platform.system() != "Linux":
         console.fail("this build runs on Linux only")
@@ -146,6 +147,9 @@ def main(argv=None):
     if chosen:
         if len(chosen) > 1:
             console.fail("pick one backend to install")
+            return 2
+        if action is not None:
+            console.fail("use install <backend> or --install-<backend>, not both")
             return 2
         return Engine(console).handle(Request("install", {"backend": chosen[0]}))
 

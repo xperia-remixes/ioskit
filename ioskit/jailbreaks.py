@@ -92,6 +92,12 @@ class Jailbreaks:
         if code != 0:
             self.console.fail(f"git exited with {code}")
             return 2
+        script = FOLDER / "surrealra1n.sh"
+        if script.exists():
+            try:
+                script.chmod(0o755)
+            except OSError:
+                pass
         self.console.ok(f"installed surrealra1n in {FOLDER}")
         return 0
 
@@ -130,9 +136,16 @@ class Jailbreaks:
             self.console.fail("surrealra1n is not installed")
             self.console.say(f"run: {launcher()} install surrealra1n")
             return 2
-        self.console.say(f"launch: {script}")
+        shell = self.programs.find("bash") or self.programs.find("sh")
+        if not shell:
+            self.console.fail("bash or sh is needed to launch surrealra1n")
+            return 2
+        if is_root():
+            self.console.fail("run surrealra1n as your user, not root")
+            return 2
+        self.console.say(f"launch: {shell} {script}")
         if not self.console.confirm("launch"):
             return 1
         self.console.warn("surrealra1n changes the iOS version; read its menu before continuing")
-        code = self.programs.stream([str(script)], cwd=str(FOLDER))
+        code = self.programs.stream([shell, str(script)], cwd=str(FOLDER))
         return 0 if code == 0 else 2

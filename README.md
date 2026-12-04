@@ -3,8 +3,9 @@
 Identify an iPhone over USB, see which exploit routes its chip family allows, and install an IPA on
 it. Linux only for now.
 
-ioskit reads the phone. It never restores, erases, downgrades or downloads anything, and it never asks
-for your Apple ID: Impactor's own CLI handles signing.
+ioskit reads the phone. It never restores, erases, rewrites firmware or downloads IPSWs, and it
+never asks for your Apple ID: Impactor's own CLI handles signing. The jailbreak backends decide what
+they support; surrealra1n can downgrade.
 
 ## Requirements
 
@@ -141,13 +142,14 @@ flatpak install flathub dev.khcrysalis.PlumeImpactor
 
 ### 8. Optional: checkra1n
 
-Install from [checkra.in](https://checkra.in/) with your distribution's package, then:
+`checkra1n` comes from the AUR (`checkra1n-cli`). Install it through ioskit, then run it:
 
 ```bash
-python3 ioskit.py run checkra1n
+python3 ioskit.py install checkra1n
+sudo python3 ioskit.py run checkra1n
 ```
 
-It asks for confirmation and normally needs root.
+It asks for confirmation. Install it as your user, not root.
 
 ## Command list
 
@@ -174,9 +176,10 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
 `install_dependencies`, `sideloading` and `dfu-guide`.
 
-`ioskit guide dfu` reads the connected chip and turns the button steps into a live countdown. On an
-iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side, then 10 seconds with
-Volume Down. A pipe or a redirect skips the timer and prints the steps instead.
+`ioskit guide dfu` reads the connected chip and turns the button steps into a live countdown. Start
+from recovery mode; on an iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side,
+then 10 seconds with Volume Down. If the phone is in normal mode, it prints the recovery steps first.
+A pipe or a redirect skips the timer and prints the steps instead.
 
 ### Exit status
 
@@ -244,7 +247,7 @@ A phone in DFU:
 device
   mode     DFU (iBSS)
   chip     A11 (0x8015)
-  route    checkm8 family: checkra1n launcher (Linux only)
+  route    checkm8 family: checkra1n and palera1n launchers (Linux only); surrealra1n downgrades
   model    iPhone10,3
   ecid     0x1A2B3C4D5E6F7080
 ```
@@ -277,7 +280,8 @@ build is supported. Check the backend you actually run.
 - **`plumesign` fails during signing**: read its own message; a wrong password, a missing 2FA code and
   a free-account limit all surface there.
 - **Several phones connected**: list them with `ioskit device`, then pass `--udid`.
-- **`run checkra1n` does nothing**: it needs root and a checkra1n build from checkra.in.
+- **`run checkra1n` does nothing**: it needs root and a checkra1n build. Install the AUR
+  package with `python3 ioskit.py install checkra1n`, then run it with `sudo`.
 - **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
   command from the repository folder.
 - **The phone is not recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees

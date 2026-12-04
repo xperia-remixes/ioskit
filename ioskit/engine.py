@@ -184,7 +184,8 @@ class Engine:
     def guide(self, request):
         topic = request.text("topic")
         self.console.say("restoring from DFU erases the phone.")
-        self.console.say("ioskit never starts a restore, update or downgrade.")
+        self.console.say("ioskit never starts a restore or update itself.")
+        self.console.say("a backend can downgrade after you confirm.")
         self.console.blank()
 
         if topic in (None, "recovery"):
@@ -213,6 +214,9 @@ class Engine:
         self.console.heading("DFU mode")
         self.console.say("the screen stays black and iBoot is not running")
         self.console.blank()
+        if timer and self.dfu_mode() == "DFU":
+            self.console.ok("the phone is already in DFU; no buttons needed")
+            return 0
         buttons = self.dfu_buttons()
 
         if buttons is None:
@@ -231,19 +235,33 @@ class Engine:
             self.console.say(f"check the mode with: {launcher()} device")
             return 0
 
-        first, second = buttons
+        first, second, release = buttons
         if timer:
-            self.console.say("connect by cable, then hold both buttons when the timer starts")
+            if self.dfu_mode() != "RECOVERY":
+                self.console.say("start from recovery: the timer then enters DFU reliably")
+                self.console.blank()
+                self.recovery_guide()
+                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
+                return 0
+            self.console.say("keep the phone connected; the countdown starts now")
             self.console.blank()
             self.console.countdown(f"hold {first}", 4)
             self.console.blank()
+            self.console.say(f"release {release}, keep holding {second}")
+            self.console.blank()
             self.console.countdown(f"keep holding {second}", 10)
+            self.console.blank()
+            mode = self.dfu_mode()
+            if mode == "DFU":
+                self.console.ok("the phone is in DFU")
+            else:
+                self.console.warn("the phone did not report DFU; check the cable and try again")
         else:
             self.console.steps(
                 first,
                 [
                     f"hold {first} for 4 seconds",
-                    f"release the side or power button, then keep holding the {second} for 10 seconds",
+                    f"release {release}, then keep holding the {second} for 10 seconds",
                     "the screen must stay black the whole time",
                 ],
             )
@@ -251,6 +269,12 @@ class Engine:
         self.console.say("if the Apple logo appears, start again")
         self.console.say(f"check the mode with: {launcher()} device")
         return 0
+
+    def dfu_mode(self):
+        boot = self.usb.boot_device()
+        if boot is None:
+            return None
+        return (lookup(boot.boot, "MODE") or "").upper()
 
     def dfu_buttons(self):
         boot = self.usb.boot_device()
@@ -277,8 +301,8 @@ class Engine:
             )
 
         if volume:
-            return "volume down + side button", "volume down button"
-        return "home + power button", "home button"
+            return "volume down + side button", "volume down button", "Side"
+        return "home + power button", "home button", "Power (or Top)"
 
     def diagnose(self, request):
         info = self.usb.tool("ideviceinfo")
@@ -318,6 +342,8 @@ class Engine:
         if not info:
             self.console.warn("ideviceinfo is missing")
             self.console.say(f"run: {launcher()} install-dependencies")
+        if visible is None:
+            self.console.say("lsusb is missing; install usbutils, then rerun diagnose")
         if devices or boot:
             self.console.ok("the phone is reachable")
             return 0

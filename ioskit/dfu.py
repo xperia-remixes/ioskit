@@ -1,3 +1,4 @@
+import re
 import time
 from dataclasses import dataclass
 
@@ -16,6 +17,26 @@ LABELS = {
 }
 
 HOME_CHIPS = (0x8960, 0x7000, 0x7001, 0x8000, 0x8001, 0x8003, 0x8010, 0x8011)
+
+HOST_HINTS = (
+    ("mode", "recovery and DFU are read without unlocking"),
+    ("cable", "data cable in a direct port, not charge-only or a hub"),
+    ("usbmuxd", "a booted phone needs it: sudo systemctl enable --now usbmuxd"),
+    ("udev", "replug after installing so the new rules apply"),
+)
+
+
+def ecid_number(text):
+    if not text:
+        return None
+    found = re.search(r"0x([0-9a-f]+)", text.strip().lower())
+    if not found:
+        return None
+    return int(found.group(1), 16)
+
+
+def host_hints(console):
+    console.rows([(label, detail) for label, detail in HOST_HINTS], label_width=8)
 
 
 @dataclass(frozen=True)
@@ -151,9 +172,9 @@ class Dfu:
         )
 
     def mismatch(self, udid):
-        self.console.fail(f"no booted phone with UDID {udid}")
-        self.console.say("a phone in recovery or DFU reports no UDID, so --udid cannot match it")
-        self.console.say("disconnect the other phones, or run it again without --udid")
+        self.console.fail(f"no booted phone matches UDID {udid}")
+        self.console.say("a phone in recovery or DFU is connected but reports no UDID")
+        self.console.say("--udid only matches a booted phone; disconnect the others or leave it off")
         return 1
 
     def recovery_steps(self):
@@ -252,15 +273,7 @@ class Dfu:
             return 1
 
         self.console.fail("no phone found over USB")
-        self.console.rows(
-            [
-                ("mode", "recovery and DFU are read without unlocking"),
-                ("cable", "data cable in a direct port, not charge-only or a hub"),
-                ("usbmuxd", "a booted phone needs it: sudo systemctl enable --now usbmuxd"),
-                ("udev", "replug after installing so the new rules apply"),
-            ],
-            label_width=8,
-        )
+        host_hints(self.console)
         self.console.blank()
         self.console.say(f"run: {launcher()} diagnose")
         self.console.say(f"when the phone appears, enter recovery by hand, then run guide dfu again")
@@ -274,6 +287,7 @@ class Dfu:
         if not target.udid:
             self.console.fail("this phone has no UDID")
             return False
+        expected = ecid_number(self.usb.ecid(target.udid))
         if self.usb.paired(target.udid) is False:
             self.console.say("pairing now; tap Trust on the phone")
             if self.usb.pair(target.udid) not in (0, None):
@@ -292,6 +306,19 @@ class Dfu:
             self.console.warn("the command ran but USB still shows no recovery")
             self.console.say(f"check it with: {launcher()} detect --watch")
             return False
+        boot = self.usb.boot_device()
+        if boot is not None:
+            seen = ecid_number(lookup(boot.boot, "ECID"))
+            if expected is not None and seen is not None and seen != expected:
+                self.console.fail("a different phone switched to recovery")
+                self.console.say(f"this phone has ECID 0x{expected:X}, USB shows 0x{seen:X}")
+                self.console.say("disconnect the other phones, then run guide dfu again")
+                return False
+            model = lookup(boot.boot, "PRODUCT")
+            if target.model and model and model != target.model:
+                self.console.fail(f"a {model} switched to recovery, not a {target.model}")
+                self.console.say("disconnect the other phones, then run guide dfu again")
+                return False
         self.console.ok(f"detector: {report.label()}")
         return True
 
@@ -342,6 +369,16 @@ class Dfu:
             if buttons is None:
                 return 1
 
+        if target.mode == NORMAL:
+            self.console.say("switching the phone to recovery over usbmuxd; no buttons are needed")
+            self.console.say("nothing is erased; iBoot only reboots")
+            self.console.blank()
+            if not self.recovery(target):
+                self.console.blank()
+                self.recovery_steps()
+                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
+                return 1
+        report = self.detector.current()
         self.console.rows(
             [
                 ("detector", report.label()),
@@ -353,18 +390,6 @@ class Dfu:
             label_width=9,
         )
         self.console.blank()
-
-        if target.mode == NORMAL:
-            self.console.say("switching the phone to recovery over usbmuxd; no buttons are needed")
-            self.console.say("nothing is erased; iBoot only reboots")
-            self.console.blank()
-            if not self.recovery(target):
-                self.console.blank()
-                self.recovery_steps()
-                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
-                return 1
-        else:
-            self.console.ok(f"detector: {self.detector.current().label()}")
 
         self.console.blank()
         self.console.say("keep the phone connected; the countdown starts on Enter")

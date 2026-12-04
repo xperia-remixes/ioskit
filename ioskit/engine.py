@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 from . import chips
 from .chips import CHECKM8, UNSUPPORTED, USBLITER8
-from .dfu import DFU, LABELS, NORMAL, RECOVERY, Dfu
+from .dfu import DFU, LABELS, NORMAL, RECOVERY, Dfu, host_hints
 from .installer import Installer
 from .jailbreaks import NAMES as BACKENDS, Jailbreaks
 from .programs import Programs
@@ -120,7 +120,7 @@ class Engine:
                 return 2
             if state is None and self.usb.normal_devices():
                 self.console.warn("could not read whether the passcode is off")
-            if self.dfu.mode() == NORMAL:
+            if self.usb.normal_devices():
                 self.console.say("palera1n needs the phone in DFU first")
                 if not self.console.interactive():
                     self.console.say(f"run it first: {launcher()} guide dfu")
@@ -230,15 +230,7 @@ class Engine:
             return 2
 
         self.console.fail("no device found")
-        self.console.rows(
-            [
-                ("mode", "recovery and DFU are read without unlocking"),
-                ("cable", "data cable in a direct port, not charge-only or a hub"),
-                ("usbmuxd", "a booted phone needs it; start it if it is off"),
-                ("udev", "replug after installing so the new rules apply"),
-            ],
-            label_width=8,
-        )
+        host_hints(self.console)
         self.console.blank()
         self.console.say(f"run: {launcher()} diagnose to name the missing host check")
         self.console.say(f"when the phone appears, run: {launcher()} launch")

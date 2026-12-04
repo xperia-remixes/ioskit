@@ -192,7 +192,8 @@ Every command accepts `-h` or `--help`. Aliases are interchangeable with their c
 1. With the phone booted, it asks iOS to reboot into recovery over usbmuxd
    (`ideviceenterrecovery`). No buttons are needed, but the phone must be unlocked, trusted once, and
    `usbmuxd` must be running. It pairs the phone first when it has to.
-2. The detector watches USB until recovery shows up and prints what it sees, for example
+2. The detector watches USB until recovery shows up, checks that its ECID and product match the
+   phone it switched, and prints what it sees, for example
    `ok detector: Recovery (iBoot) over irecovery`.
 3. It prints `Press Enter when ready for DFU` and waits for you.
 4. After Enter it counts `(4) (3) (2) (1)` while you hold the two buttons, and sends the recovery
@@ -344,6 +345,8 @@ build is supported. Check the backend you actually run.
   prompt, or run `ioskit guide dfu` first; a pipe exits 2 and asks for exactly that.
 - **`guide dfu` stays in recovery**: install `irecovery`, or enter recovery by hand and run the guide
   again. `ioskit detect --watch` shows when DFU arrives.
+- **`guide dfu` says a different phone switched to recovery**: another iPhone booted instead;
+  disconnect it, then run the guide again on the one you want.
 - **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
   command from the repository folder.
 - **The phone is not recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees

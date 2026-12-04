@@ -210,9 +210,11 @@ The buttons depend on the phone:
 | iPhone 6s and earlier | Home + Power (or Top) | Power (or Top) | Home |
 
 ioskit picks the set from the chip and product it reads; when the chip is unknown it asks. In a pipe it
-prints the steps without a timer. `--udid` picks one of several booted phones.
+prints the steps without a timer. `--udid` picks one of several booted phones; a phone already in
+recovery or DFU reports no UDID, so leave `--udid` off or disconnect the others then.
 
-`ioskit detect` reads the mode once and names the source (`irecovery` or `lsusb`).
+`ioskit detect` reads the mode once and names the source (`irecovery` for recovery and DFU, `lsusb` when
+that is missing, and `usbmuxd` for a booted phone).
 `ioskit detect --watch --seconds 60` polls and prints every change, so you can plug the phone in,
 enter recovery by hand and prove that DFU works before starting a backend.
 

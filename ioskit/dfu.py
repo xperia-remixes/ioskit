@@ -17,9 +17,6 @@ LABELS = {
 
 HOME_CHIPS = (0x8960, 0x7000, 0x7001, 0x8000, 0x8001, 0x8003, 0x8010, 0x8011)
 
-VOLUME = "volume down + side button"
-HOME = "home + power button"
-
 
 @dataclass(frozen=True)
 class Report:
@@ -101,27 +98,37 @@ class Dfu:
         return self.detector.current().mode
 
     def find(self, udid=None):
-        boot = self.usb.boot_device()
-        if boot is not None:
-            values = boot.boot
-            mode = DFU if (lookup(values, "MODE") or "").upper() == "DFU" else RECOVERY
-            return Target(
-                None,
-                mode,
-                lookup(values, "PRODUCT"),
-                chips.parse_cpid(lookup(values, "CPID")),
-                lookup(values, "BDID"),
-            )
         devices = self.usb.normal_devices()
         if udid:
-            devices = [
+            matching = [
                 device
                 for device in devices
                 if device.udid and device.udid.lower() == udid.lower()
             ]
+            if matching:
+                return self.normal_target(matching[0]), None
+            if self.usb.boot_device() is not None:
+                return None, "udid"
+            return None, "none"
+        boot = self.usb.boot_device()
+        if boot is not None:
+            return self.boot_target(boot), None
         if not devices:
-            return None
-        device = devices[0]
+            return None, "none"
+        return self.normal_target(devices[0]), None
+
+    def boot_target(self, boot):
+        values = boot.boot
+        mode = DFU if (lookup(values, "MODE") or "").upper() == "DFU" else RECOVERY
+        return Target(
+            None,
+            mode,
+            lookup(values, "PRODUCT"),
+            chips.parse_cpid(lookup(values, "CPID")),
+            chips.parse_cpid(lookup(values, "BDID")),
+        )
+
+    def normal_target(self, device):
         return Target(
             device.udid,
             NORMAL,
@@ -129,6 +136,12 @@ class Dfu:
             chips.decimal_cpid(lookup(device.info, "ChipID")),
             lookup(device.info, "HardwareModel"),
         )
+
+    def mismatch(self, udid):
+        self.console.fail(f"no booted phone with UDID {udid}")
+        self.console.say("a phone in recovery or DFU reports no UDID, so --udid cannot match it")
+        self.console.say("disconnect the other phones, or run it again without --udid")
+        return 1
 
     def recovery_steps(self):
         self.console.heading("recovery mode")
@@ -158,15 +171,18 @@ class Dfu:
         self.console.say("the screen must stay black the whole time")
         self.console.say("if the Apple logo appears, start again")
 
-    def manual(self, udid=None):
-        self.console.heading("DFU mode")
+    def manual(self, udid=None, title=True):
+        if title:
+            self.console.heading("DFU mode")
         self.console.say("the screen stays black and iBoot is not running")
-        target = self.find(udid)
+        target, problem = self.find(udid)
         buttons = None
         if target is None:
-            self.console.fail("no phone found over USB")
-            self.console.say("connect it, unlock it and tap Trust once, then run this again")
-            self.console.blank()
+            if problem == "udid":
+                self.mismatch(udid)
+            else:
+                self.console.fail("no phone found over USB")
+                self.console.say("connect it, unlock it and tap Trust once, then run this again")
         else:
             buttons = buttons_for(target.cpid, target.board, target.model)
         if buttons is not None:
@@ -177,7 +193,7 @@ class Dfu:
                     ("hold", f"{buttons.hold} for 4 seconds"),
                     ("then", f"release the {buttons.release} and keep the {buttons.keep} for 10"),
                 ],
-                label_width=10,
+                label_width=12,
             )
         self.console.blank()
         self.table()
@@ -194,7 +210,7 @@ class Dfu:
             ],
             label_width=3,
         )
-        answer = self.console.ask("pick one by number [1]:").strip() or "1"
+        answer = (self.console.ask("pick one by number [1]:") or "").strip() or "1"
         if answer == "1":
             return VOLUME_BUTTONS
         if answer == "2":
@@ -204,6 +220,9 @@ class Dfu:
 
     def missing(self, udid=None):
         report = self.detector.current()
+        if udid:
+            self.console.fail(f"no booted phone with UDID {udid}")
+            self.console.say("a phone in recovery or DFU reports no UDID")
         if report.mode in (RECOVERY, DFU):
             self.console.fail(f"USB reports {report.label()} but the phone tools did not answer")
             self.console.rows(
@@ -286,13 +305,15 @@ class Dfu:
             return 0
 
         if not self.console.interactive():
-            self.manual(udid)
+            self.manual(udid, title=False)
             self.console.blank()
             self.console.say("run this again in a terminal for the live countdown")
             return 0
 
-        target = self.find(udid)
+        target, problem = self.find(udid)
         if target is None:
+            if problem == "udid":
+                return self.mismatch(udid)
             return self.missing(udid)
 
         buttons = buttons_for(target.cpid, target.board, target.model)

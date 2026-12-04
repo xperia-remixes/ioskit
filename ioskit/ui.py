@@ -157,7 +157,8 @@ class Console:
         try:
             return input("> ")
         except EOFError:
-            return ""
+            return None
 
     def confirm(self, word):
-        return self.ask(f"Type '{word}' to continue:").strip().lower() == word
+        answer = self.ask(f"Type '{word}' to continue:")
+        return (answer or "").strip().lower() == word

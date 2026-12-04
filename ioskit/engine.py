@@ -123,8 +123,10 @@ class Engine:
                 self.console.warn("could not read whether the passcode is off")
             if self.dfu.mode() == NORMAL:
                 self.console.say("palera1n needs the phone in DFU first")
-                answer = self.console.ask("run the DFU guide now? [Y/n]:").strip().lower()
-                if answer not in ("n", "no"):
+                answer = self.console.ask("run the DFU guide now? [Y/n]:") if self.console.interactive() else None
+                if answer is None:
+                    self.console.say(f"run it first: {launcher()} guide dfu")
+                elif answer.strip().lower() not in ("n", "no"):
                     code = self.dfu.run()
                     if code != 0:
                         return code

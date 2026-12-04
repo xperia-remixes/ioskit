@@ -5,7 +5,7 @@ USBLITER8 = "usbliter8"
 UNSUPPORTED = "none"
 
 ROUTES = {
-    CHECKM8: "checkm8 family: checkra1n and palera1n launchers (Linux only); surrealra1n downgrades",
+    CHECKM8: "checkm8 family: checkra1n on all, palera1n on A8-A11; surrealra1n downgrades",
     USBLITER8: "usbliter8 family: needs an RP2350 board",
     UNSUPPORTED: "no exploit route configured",
 }
@@ -70,6 +70,16 @@ def parse_cpid(text):
         return int(digits, base)
     except ValueError:
         return None
+
+
+def volume_down_dfu(cpid, board):
+    if cpid == 0x8015:
+        return True
+    if cpid != 0x8010:
+        return False
+    if isinstance(board, str):
+        return board.startswith(("D10", "D11", "D20", "D21"))
+    return board in (0x08, 0x0A, 0x0C, 0x0E, 0x16)
 
 
 def decimal_cpid(text):

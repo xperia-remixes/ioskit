@@ -67,13 +67,18 @@ class Console:
     def heading(self, text):
         self.say(self.paint(text, BOLD))
 
-    def countdown(self, text, seconds):
-        if not self.stream.isatty():
+    def interactive(self):
+        return bool(getattr(self.stream, "isatty", lambda: False)())
+
+    def countdown(self, text, seconds, at=0, action=None):
+        if not self.interactive():
             self.say(f"{text} ({seconds})")
             return
         pad = max(40, len(text) + 8)
         for value in range(seconds, 0, -1):
             self.say(f"\r{f'{text} ({value})':<{pad}}", end="")
+            if action is not None and value == at:
+                action()
             time.sleep(1)
         self.say(f"\r{f'{text} (0)':<{pad}}")
 

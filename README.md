@@ -10,8 +10,8 @@ they support; surrealra1n can downgrade.
 ## Requirements
 
 - Linux, Python 3.10 or newer, no Python packages.
-- USB tools: `usbmuxd` and `ideviceinfo` from libimobiledevice; `irecovery` from libirecovery for
-  DFU and recovery reports.
+- USB tools: `usbmuxd`, `ideviceinfo` and `ideviceenterrecovery` from libimobiledevice;
+  `irecovery` from libirecovery for DFU and recovery reports.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
 - For jailbreaks: `ioskit install checkra1n`, `palera1n` or `surrealra1n` sets up the one you pick.
 - Optional: `usbutils` for `lsusb` in `diagnose`, and `usbliter8ctl`.
@@ -176,10 +176,10 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
 `install_dependencies`, `sideloading` and `dfu-guide`.
 
-`ioskit guide dfu` reads the connected chip and turns the button steps into a live countdown. Start
-from recovery mode; on an iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side,
-then 10 seconds with Volume Down. If the phone is in normal mode, it prints the recovery steps first.
-A pipe or a redirect skips the timer and prints the steps instead.
+`ioskit guide dfu` reads the connected chip, switches a normal phone into recovery, then runs a live
+countdown. On an iPhone 8, 8 Plus or X (A11) it counts 4 seconds with Volume Down + Side, resets the
+phone mid-count, then counts 10 seconds with Volume Down. A pipe or a redirect skips the timer and
+prints the steps instead.
 
 ### Exit status
 
@@ -247,7 +247,7 @@ A phone in DFU:
 device
   mode     DFU (iBSS)
   chip     A11 (0x8015)
-  route    checkm8 family: checkra1n and palera1n launchers (Linux only); surrealra1n downgrades
+  route    checkm8 family: checkra1n on all, palera1n on A8-A11; surrealra1n downgrades
   model    iPhone10,3
   ecid     0x1A2B3C4D5E6F7080
 ```
@@ -259,7 +259,7 @@ locked, cable, usbmuxd, or udev rules.
 
 | Route | Chips | What it means |
 | --- | --- | --- |
-| checkm8 | A7 - A11 | checkra1n and palera1n can launch on native Linux; surrealra1n downgrades. |
+| checkm8 | A7 - A11 | checkra1n launches on all; palera1n adds A8-A11; surrealra1n downgrades. |
 | usbliter8 | A12, A13 | Needs an RP2350 board wired to the phone. |
 | none | S5L8720/8900/8920, A4 - A6X, A12X/A12Z, A14 and newer | Identified and reported, no route here. |
 
@@ -294,6 +294,8 @@ build is supported. Check the backend you actually run.
   the AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
 - **`palera1n` cannot find the phone**: stop the service and run usbmuxd in the foreground with
   `sudo systemctl stop usbmuxd`, then `sudo usbmuxd -f -p` in another terminal.
+- **`guide dfu` cannot switch to recovery**: install `ideviceenterrecovery` with
+  `install-dependencies`, or enter recovery by hand and run the guide again.
 
 ## Layout
 

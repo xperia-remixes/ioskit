@@ -134,6 +134,12 @@ class Usb:
         command.append("validate")
         return self.programs.run(command).code == 0
 
+    def enter_recovery(self, udid):
+        executable = self.tool("ideviceenterrecovery")
+        if not executable:
+            return None
+        return self.programs.run([executable, udid]).code == 0
+
     def pair(self, udid):
         executable = self.tool("idevicepair")
         if not executable:

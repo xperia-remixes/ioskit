@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass, field
 
 from . import chips
@@ -174,7 +175,7 @@ class Engine:
         self.console.heading("back end")
         self.console.table(
             [
-                ("checkm8", "checkra1n and palera1n launch on native Linux; surrealra1n downgrades"),
+                ("checkm8", "checkra1n launches on all; palera1n adds A8-A11; surrealra1n downgrades"),
                 ("usbliter8", "needs an RP2350 board wired to the phone's data lines"),
             ],
             label_width=12,
@@ -236,16 +237,19 @@ class Engine:
             return 0
 
         first, second, release = buttons
-        if timer:
+        if timer and self.console.interactive():
             if self.dfu_mode() != "RECOVERY":
-                self.console.say("start from recovery: the timer then enters DFU reliably")
-                self.console.blank()
-                self.recovery_guide()
-                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
-                return 0
+                self.console.say("switching the phone to recovery first")
+                if not self.switch_recovery():
+                    self.console.warn("could not switch automatically")
+                    self.console.blank()
+                    self.recovery_guide()
+                    self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
+                    return 0
+                self.console.ok("the phone is in recovery")
             self.console.say("keep the phone connected; the countdown starts now")
             self.console.blank()
-            self.console.countdown(f"hold {first}", 4)
+            self.console.countdown(f"hold {first}", 4, at=2, action=self.reset_recovery)
             self.console.blank()
             self.console.say(f"release {release}, keep holding {second}")
             self.console.blank()
@@ -257,6 +261,12 @@ class Engine:
             else:
                 self.console.warn("the phone did not report DFU; check the cable and try again")
         else:
+            if timer and self.dfu_mode() is None and self.usb.normal_devices():
+                self.console.say("a live timer needs a terminal; start from recovery first")
+                self.console.blank()
+                self.recovery_guide()
+                self.console.say(f"when the graphic appears, run: {launcher()} guide dfu")
+                return 0
             self.console.steps(
                 first,
                 [
@@ -269,6 +279,29 @@ class Engine:
         self.console.say("if the Apple logo appears, start again")
         self.console.say(f"check the mode with: {launcher()} device")
         return 0
+
+    def switch_recovery(self):
+        devices = self.usb.normal_devices()
+        if not devices or not devices[0].udid:
+            return False
+        if not self.usb.enter_recovery(devices[0].udid):
+            return False
+        for _ in range(10):
+            if self.dfu_mode() == "RECOVERY":
+                return True
+            time.sleep(1)
+        return False
+
+    def reset_recovery(self):
+        executable = self.usb.tool("irecovery")
+        if not executable:
+            self.console.warn("irecovery is missing; the reset cannot happen")
+            return False
+        result = self.programs.run([executable, "-c", "reset"])
+        if result.code != 0:
+            self.console.warn("the recovery reset failed; run guide dfu again if it stays in recovery")
+            return False
+        return True
 
     def dfu_mode(self):
         boot = self.usb.boot_device()
@@ -284,9 +317,7 @@ class Engine:
             bdid = chips.parse_cpid(lookup(values, "BDID"))
             if cpid is None:
                 return None
-            volume = cpid == 0x8015 or (
-                cpid == 0x8010 and bdid in (0x08, 0x0A, 0x0C, 0x0E, 0x16)
-            )
+            volume = chips.volume_down_dfu(cpid, bdid)
         else:
             devices = self.usb.normal_devices()
             if not devices:
@@ -296,9 +327,7 @@ class Engine:
             board = lookup(info, "HardwareModel") or ""
             if cpid is None:
                 return None
-            volume = cpid == 0x8015 or (
-                cpid == 0x8010 and board.startswith(("D10", "D11", "D20", "D21"))
-            )
+            volume = chips.volume_down_dfu(cpid, board)
 
         if volume:
             return "volume down + side button", "volume down button", "Side"
@@ -307,6 +336,8 @@ class Engine:
     def diagnose(self, request):
         info = self.usb.tool("ideviceinfo")
         recovery = self.usb.tool("irecovery")
+        enter = self.usb.tool("ideviceenterrecovery")
+        udev = self.usb.tool("udevadm")
         devices = self.usb.normal_devices()
         boot = self.usb.boot_device()
         visible = self.usb.visible()
@@ -330,8 +361,10 @@ class Engine:
             [
                 ("ideviceinfo", info or "missing"),
                 ("irecovery", recovery or "missing"),
+                ("enter recovery", enter or "missing"),
                 ("usbmuxd", daemon),
                 ("lsusb", usb),
+                ("udev", udev or "udevadm missing"),
                 ("devices", str(len(devices)) if devices else "none"),
                 ("boot mode", "yes" if boot else "no"),
             ],
@@ -344,6 +377,10 @@ class Engine:
             self.console.say(f"run: {launcher()} install-dependencies")
         if visible is None:
             self.console.say("lsusb is missing; install usbutils, then rerun diagnose")
+        if udev is None:
+            self.console.say("udevadm is missing; install udev (usually part of systemd)")
+        if enter is None:
+            self.console.say("ideviceenterrecovery is missing; enter recovery by hand before guide dfu")
         if devices or boot:
             self.console.ok("the phone is reachable")
             return 0

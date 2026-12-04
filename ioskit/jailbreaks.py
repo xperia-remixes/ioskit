@@ -110,6 +110,12 @@ class Jailbreaks:
             self.console.say(f"run: {launcher()} install {name}")
             return 2
         command = [executable]
+        if name == "checkra1n" and not is_root():
+            sudo = self.programs.find("sudo")
+            if not sudo:
+                self.console.fail("checkra1n needs root and sudo is missing")
+                return 2
+            command.insert(0, sudo)
         if name == "palera1n":
             command.append("-l")
             if not is_root():
@@ -125,8 +131,6 @@ class Jailbreaks:
         self.console.say(f"launch: {' '.join(command)}")
         if not self.console.confirm("launch"):
             return 1
-        if name == "checkra1n" and not is_root():
-            self.console.warn("checkra1n normally needs root; use sudo if it refuses")
         code = self.programs.stream(command)
         return 0 if code == 0 else 2
 
@@ -143,6 +147,10 @@ class Jailbreaks:
         if is_root():
             self.console.fail("run surrealra1n as your user, not root")
             return 2
+        try:
+            script.chmod(0o755)
+        except OSError as exc:
+            self.console.warn(f"could not make {script.name} readable: {exc}")
         self.console.say(f"launch: {shell} {script}")
         if not self.console.confirm("launch"):
             return 1

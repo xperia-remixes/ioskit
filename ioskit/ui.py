@@ -37,7 +37,8 @@ def launcher():
     if name == "ioskit":
         return "ioskit"
     if name.endswith(".py"):
-        return f"{os.path.basename(sys.executable)} {argv}"
+        interpreter = "python3" if os.name == "posix" else "python"
+        return f"{interpreter} {argv}"
     return argv
 
 

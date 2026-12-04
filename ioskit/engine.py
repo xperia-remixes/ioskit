@@ -1,4 +1,3 @@
-import time
 from dataclasses import dataclass, field
 
 from . import chips
@@ -123,10 +122,15 @@ class Engine:
                 self.console.warn("could not read whether the passcode is off")
             if self.dfu.mode() == NORMAL:
                 self.console.say("palera1n needs the phone in DFU first")
-                answer = self.console.ask("run the DFU guide now? [Y/n]:") if self.console.interactive() else None
+                if not self.console.interactive():
+                    self.console.say(f"run it first: {launcher()} guide dfu")
+                    self.console.say("then run launch again")
+                    return 2
+                answer = self.console.ask("run the DFU guide now? [Y/n]:")
                 if answer is None:
                     self.console.say(f"run it first: {launcher()} guide dfu")
-                elif answer.strip().lower() not in ("n", "no"):
+                    return 2
+                if answer.strip().lower() not in ("n", "no"):
                     code = self.dfu.run()
                     if code != 0:
                         return code
@@ -144,7 +148,7 @@ class Engine:
         if not self.console.interactive():
             self.console.say(f"pick one, then run: {launcher()} launch <backend>")
             return None
-        answer = self.console.ask("pick a backend by number [1]:").strip()
+        answer = (self.console.ask("pick a backend by number [1]:") or "").strip()
         if not answer:
             return BACKENDS[0]
         if not answer.isdigit() or not 1 <= int(answer) <= len(BACKENDS):
@@ -166,7 +170,7 @@ class Engine:
             if not matching:
                 if boot is not None:
                     mode = (lookup(boot.boot, "MODE") or "").upper()
-                    label = LABELS[DFU if mode == "DFU" else RECOVERY]
+                    label = LABELS.get(mode, LABELS[RECOVERY])
                     self.console.fail(f"no normal-mode device with UDID {udid}")
                     self.console.say(f"a phone is in {label}; --udid picks a booted phone")
                     self.console.blank()
@@ -279,12 +283,7 @@ class Engine:
     def boot_device(self, device):
         values = device.boot
         mode = (lookup(values, "MODE") or "").upper()
-        if mode == "DFU":
-            label = "DFU (iBSS)"
-        elif mode == "RECOVERY":
-            label = "Recovery (iBoot)"
-        else:
-            label = "Recovery or DFU"
+        label = LABELS.get(mode, "Recovery or DFU")
 
         cpid = chips.parse_cpid(lookup(values, "CPID"))
         self.console.heading("device")
@@ -327,22 +326,16 @@ class Engine:
         seconds = max(1, request.number("seconds", 30))
         self.console.say(f"watching USB for {seconds} seconds; change the phone's mode")
         self.console.blank()
-        seen = "?"
-        report = None
-        deadline = time.monotonic() + seconds
-        while True:
-            report = self.dfu.detector.current()
-            if report.mode != seen:
-                seen = report.mode
-                if report.mode is None:
-                    self.console.say("waiting for a phone")
-                else:
-                    self.console.say(f"{report.label()} seen")
-                if report.mode == DFU:
-                    self.console.ok("the phone is in DFU")
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(1)
+
+        def announce(report):
+            if report.mode is None:
+                self.console.say("waiting for a phone")
+            else:
+                self.console.say(f"{report.label()} seen")
+            if report.mode == DFU:
+                self.console.ok("the phone is in DFU")
+
+        report = self.dfu.detector.watch(seconds, callback=announce)
         self.console.blank()
         if report is None or report.mode is None:
             self.console.fail("no phone was seen while watching")

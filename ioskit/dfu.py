@@ -86,6 +86,19 @@ class Detector:
                 return None
             time.sleep(step)
 
+    def watch(self, seconds, step=1.0, callback=None):
+        seen = "?"
+        deadline = time.monotonic() + seconds
+        while True:
+            report = self.current()
+            if report.mode != seen:
+                seen = report.mode
+                if callback is not None:
+                    callback(report)
+            if time.monotonic() >= deadline:
+                return report
+            time.sleep(step)
+
 
 class Dfu:
     def __init__(self, console, usb, programs):
@@ -179,10 +192,9 @@ class Dfu:
         buttons = None
         if target is None:
             if problem == "udid":
-                self.mismatch(udid)
-            else:
-                self.console.fail("no phone found over USB")
-                self.console.say("connect it, unlock it and tap Trust once, then run this again")
+                return self.mismatch(udid)
+            self.console.fail("no phone found over USB")
+            self.console.say("connect it, unlock it and tap Trust once, then run this again")
         else:
             buttons = buttons_for(target.cpid, target.board, target.model)
         if buttons is not None:
@@ -200,6 +212,7 @@ class Dfu:
         self.console.blank()
         self.console.say(f"in a terminal, {launcher()} guide dfu counts the seconds for you")
         self.console.say(f"watch the mode with: {launcher()} detect --watch")
+        return 0
 
     def ask_buttons(self):
         self.console.say("which button set does this phone have?")
@@ -299,7 +312,7 @@ class Dfu:
         self.console.blank()
 
         report = self.detector.current()
-        if report.mode == DFU:
+        if report.mode == DFU and udid is None:
             self.console.ok(f"detector: {report.label()}")
             self.console.say("the phone is already in DFU; no buttons are needed")
             return 0

@@ -120,7 +120,7 @@ class Dfu:
             ]
             if matching:
                 return self.normal_target(matching[0]), None
-            if self.usb.boot_device() is not None:
+            if devices or self.usb.boot_device() is not None:
                 return None, "udid"
             return None, "none"
         boot = self.usb.boot_device()
@@ -318,7 +318,9 @@ class Dfu:
             return 0
 
         if not self.console.interactive():
-            self.manual(udid, title=False)
+            code = self.manual(udid, title=False)
+            if code != 0:
+                return code
             self.console.blank()
             self.console.say("run this again in a terminal for the live countdown")
             return 0

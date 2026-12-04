@@ -340,6 +340,8 @@ build is supported. Check the backend you actually run.
   iOS 14.8.1 or older; on iOS 15+ use `palera1n`.
 - **`launch` says a backend is not installed**: it installs it first; decline and it prints the
   `ioskit install <backend>` command instead.
+- **`launch palera1n` stops on a booted phone**: it needs DFU first. Answer yes to its guide
+  prompt, or run `ioskit guide dfu` first; a pipe exits 2 and asks for exactly that.
 - **`guide dfu` stays in recovery**: install `irecovery`, or enter recovery by hand and run the guide
   again. `ioskit detect --watch` shows when DFU arrives.
 - **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`

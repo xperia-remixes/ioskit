@@ -1,0 +1,272 @@
+# ioskit
+
+Identify an iPhone over USB, see which exploit routes its chip family allows, and install an IPA on
+it. Linux only for now.
+
+ioskit reads the phone. It never restores, erases, downgrades or downloads anything, and it never asks
+for your Apple ID: Impactor's own CLI handles signing.
+
+## Requirements
+
+- Linux, Python 3.10 or newer, no Python packages.
+- USB tools: `irecovery` from libirecovery and `ideviceinfo` from libimobiledevice.
+- For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
+- Optional: `checkra1n` and `usbliter8ctl`.
+
+The entry point stops on Python older than 3.10 with a one-line message. On Windows and macOS the
+help and version pages still work; every command that touches a phone refuses to run.
+
+## Install
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/checkra1n-Team/ioskit.git
+cd ioskit
+```
+
+Copying the folder over works too: only `ioskit.py` and `ioskit/` are needed. A clone also brings
+`install-dependencies.sh`, which runs the dependency step below.
+
+### 2. Check Python
+
+```bash
+python3 --version
+```
+
+3.10 or newer is required. If yours is older, install a current Python first:
+
+| Distribution | Command |
+| --- | --- |
+| Debian, Ubuntu, Mint | `sudo apt update && sudo apt install python3` |
+| Fedora | `sudo dnf install python3` |
+| Arch, Manjaro | `sudo pacman -S python` |
+
+### 3. Install the USB tools
+
+```bash
+python3 ioskit.py install-dependencies
+```
+
+It detects the distribution, prints the exact package command, waits for you to type `install`, then
+reports which tools resolved. `./install-dependencies.sh` runs the same command.
+
+| Distribution | Command it runs |
+| --- | --- |
+| Debian, Ubuntu, Mint | `sudo apt install -y libimobiledevice-utils irecovery ideviceinstaller` |
+| Fedora, RHEL, Rocky | `sudo dnf install -y libimobiledevice-utils libirecovery-utils ideviceinstaller` |
+| Arch, Manjaro | `sudo pacman -S --needed --noconfirm libimobiledevice libirecovery` |
+
+On Arch, `ideviceinstaller` is an AUR package:
+
+```bash
+yay -S ideviceinstaller
+```
+
+You can skip it there because `plumesign` installs apps as well.
+
+### 4. Make the phone visible
+
+usbmuxd talks to a booted iPhone over USB. Most distributions start it when the phone is plugged in;
+if not:
+
+```bash
+sudo systemctl enable --now usbmuxd
+```
+
+Replug the phone after installing the packages so the new udev rules apply, unlock it and tap
+**Trust**.
+
+### 5. Open it
+
+```bash
+python3 ioskit.py --help
+```
+
+The page is a box and lists every command. The same boxed help opens for a single command:
+
+```bash
+python3 ioskit.py sideload --help
+```
+
+Running `python3 ioskit.py` with no arguments prints the main page too and exits with status 2, so a
+bare call is never a silent no-op.
+
+To call it as `ioskit` instead of `python3 ioskit.py`:
+
+```bash
+sudo ln -s "$PWD/ioskit.py" /usr/local/bin/ioskit
+ioskit --help
+```
+
+The launcher resolves the symlink, so the package is still found after linking.
+
+### 6. Check the phone
+
+```bash
+python3 ioskit.py device
+```
+
+You should see the model, iOS version, chip and pairing state. If it says no tools, step 3 did not
+finish; if it sees the tools but no phone, step 4 is the place to look.
+
+### 7. Impactor CLI for signing
+
+Grab `plumesign-linux-*` from
+[github.com/claration/Impactor/releases](https://github.com/claration/Impactor/releases), rename it
+to `plumesign`, make it executable with `chmod +x plumesign`, put it on your `PATH`, and sign in once:
+
+```bash
+plumesign account login
+```
+
+That asks for your Apple ID, password and 2FA in the terminal and saves the account. ioskit never sees
+the password; it only launches `plumesign`.
+
+The desktop app is on Flathub instead:
+
+```bash
+flatpak install flathub dev.khcrysalis.PlumeImpactor
+```
+
+### 8. Optional: checkra1n
+
+Install from [checkra.in](https://checkra.in/) with your distribution's package, then:
+
+```bash
+python3 ioskit.py run checkra1n
+```
+
+It asks for confirmation and normally needs root.
+
+## Command list
+
+| Command | Aliases | What it does |
+| --- | --- | --- |
+| `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package command, asks first, then reports what resolved. |
+| `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, route and pairing. `--udid` limits the report to one device. |
+| `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone when several are connected. |
+| `ioskit compatibility` | | Prints which exploit routes exist for each chip family. |
+| `ioskit guide [dfu\|recovery]` | `dfu-guide` | Prints the button steps for each boot mode; give `dfu` or `recovery` for one only. |
+| `ioskit usbliter8` | | Prints the RP2350 requirement and whether `usbliter8ctl` is installed. |
+| `ioskit run <backend>` | | Launches an installed backend. `checkra1n` is the only one in this build. |
+| `ioskit --help` | `-h` | The boxed command list. Also works on a command, for example `ioskit device --help`. |
+| `ioskit --version` | `-v` | Prints the version. |
+
+Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
+`install_dependencies`, `sideloading` and `dfu-guide`.
+
+### Exit status
+
+| Status | Meaning |
+| --- | --- |
+| `0` | The command finished. |
+| `1` | Nothing was changed: no device was found, or a confirmation was declined. |
+| `2` | Usage error, unsupported platform, missing tool, bad IPA, or a backend failed. |
+
+## Sideloading
+
+The IPA has to be signed for your phone. Three ways to get there.
+
+**Already signed**: hand it to `ideviceinstaller`:
+
+```bash
+python3 ioskit.py sideload MyApp.ipa
+```
+
+Without `ideviceinstaller` (common on Arch), the same command falls back to Impactor's CLI:
+
+```bash
+plumesign device -i MyApp.ipa -u <udid>
+```
+
+**Sign with Impactor's CLI**: log in once, then let `--sign` do the rest:
+
+```bash
+plumesign account login
+python3 ioskit.py sideload MyApp.ipa --sign
+```
+
+That runs `plumesign sign -p MyApp.ipa --apple-id --register-and-install --udid <udid>`, which signs,
+registers the phone and installs in one pass. `plumesign` asks for the password and 2FA code itself.
+If `account list` shows no selected account, ioskit starts `plumesign account login` before signing.
+
+**Sign with the Impactor app**: open Impactor, sign and export the IPA, then install the signed file
+with `ioskit sideload`. Free Apple IDs sign for 7 days and 3 apps; a paid account signs for a year.
+
+ioskit checks the file first (a zip with `Payload/*.app/`), pairs the phone if needed, and handles both
+`ideviceinstaller` versions: `install PATH` on 1.2.0 and newer, `-i` on older releases. Add `--udid`
+when more than one phone is plugged in.
+
+## Device output
+
+A booted iPhone:
+
+```text
+device
+  udid     00008030000e1c2d3e4f
+  mode     normal (iOS running)
+  model    iPhone11,2
+  ios      16.7.10 (20H350)
+  name     Adnan's iPhone
+  board    D22AP
+  chip     A12 (0x8020)
+  route    usbliter8 family: needs an RP2350 board
+  pairing  paired
+```
+
+A phone in DFU:
+
+```text
+device
+  mode     DFU (iBSS)
+  chip     A11 (0x8015)
+  route    checkm8 family: checkra1n launcher (Linux only)
+  model    iPhone10,3
+  ecid     0x1A2B3C4D5E6F7080
+```
+
+When nothing is connected, `device` names the likely cause instead of guessing: tool missing, phone
+locked, cable, usbmuxd, or udev rules.
+
+## Chips and routes
+
+| Route | Chips | What it means |
+| --- | --- | --- |
+| checkm8 | A7 - A11 | checkra1n can launch, on native Linux only. |
+| usbliter8 | A12, A13 | Needs an RP2350 board wired to the phone. |
+| none | S5L8720/8900/8920, A4 - A6X, A12X/A12Z, A14 and newer | Identified and reported, no route here. |
+
+A CPID tells you the chip family, not the exact model, and the route does not promise that a given iOS
+build is supported. Check the backend you actually run.
+
+## Troubleshooting
+
+- **`device` says no USB tools**: run `python3 ioskit.py install-dependencies`.
+- **Tools installed but no phone**: unlock it, tap Trust, use a data cable in a direct port, and check
+  `systemctl status usbmuxd`. Replug after installing so udev rules load.
+- **Arch cannot find `ideviceinstaller`**: it is in the AUR (`yay -S ideviceinstaller`), or let
+  `sideload` fall back to `plumesign`.
+- **`plumesign` says no account**: run `plumesign account login`, then
+  `plumesign account list` to confirm it is selected.
+- **`plumesign` fails during signing**: read its own message; a wrong password, a missing 2FA code and
+  a free-account limit all surface there.
+- **Several phones connected**: list them with `ioskit device`, then pass `--udid`.
+- **`run checkra1n` does nothing**: it needs root and a checkra1n build from checkra.in.
+- **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
+  command from the repository folder.
+
+## Layout
+
+| File | Purpose |
+| --- | --- |
+| `ioskit.py` | Entry point. |
+| `ioskit/cli.py` | Argument parsing and the boxed help. |
+| `ioskit/engine.py` | Request routing, device reports, guides. |
+| `ioskit/usb.py` | Device enumeration, modes, pairing, usbmuxd. |
+| `ioskit/programs.py` | Tool discovery, captured runs, interactive launches. |
+| `ioskit/installer.py` | Distribution detection and package installs. |
+| `ioskit/sideload.py` | IPA checks, Impactor signing, `ideviceinstaller`. |
+| `ioskit/chips.py` | CPIDs, chip families and routes. |
+| `ioskit/ui.py` | Colors, aligned output and boxes. |
+| `install-dependencies.sh` | Shortcut for the install command. |

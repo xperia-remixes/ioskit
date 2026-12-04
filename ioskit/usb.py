@@ -1,0 +1,118 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Device:
+    udid: str | None
+    info: dict
+    boot: dict | None = None
+
+
+def parse_pairs(text):
+    pairs = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        label = key.strip()
+        if separator and label and " " not in label:
+            pairs.setdefault(label, value.strip())
+    return pairs
+
+
+def lookup(values, *names):
+    wanted = {name.lower() for name in names}
+    for key, value in values.items():
+        if key.lower() in wanted and value:
+            return value
+    return None
+
+
+class Usb:
+    def __init__(self, programs):
+        self.programs = programs
+
+    def tool(self, name):
+        return self.programs.find(name)
+
+    def has_tools(self):
+        return any(self.tool(name) for name in ("ideviceinfo", "irecovery"))
+
+    def udids(self):
+        executable = self.tool("idevice_id")
+        if not executable:
+            return []
+        result = self.programs.run([executable, "-l"])
+        if result.code != 0:
+            return []
+        return [line.strip() for line in result.out.splitlines() if line.strip()]
+
+    def info(self, udid=None):
+        executable = self.tool("ideviceinfo")
+        if not executable:
+            return None
+        command = [executable]
+        if udid:
+            command += ["-u", udid]
+        result = self.programs.run(command)
+        if result.code != 0:
+            return None
+        pairs = parse_pairs(result.out)
+        return pairs or None
+
+    def boot(self):
+        executable = self.tool("irecovery")
+        if not executable:
+            return None
+        result = self.programs.run([executable, "-q"])
+        if result.code != 0:
+            return None
+        pairs = parse_pairs(result.out)
+        return pairs or None
+
+    def normal_devices(self):
+        devices = []
+        for udid in self.udids():
+            info = self.info(udid)
+            if info:
+                devices.append(Device(udid, info))
+        if devices:
+            return devices
+        info = self.info()
+        if info:
+            devices.append(Device(lookup(info, "UniqueDeviceID"), info))
+        return devices
+
+    def boot_device(self):
+        boot = self.boot()
+        return Device(None, {}, boot) if boot else None
+
+    def paired(self, udid):
+        executable = self.tool("idevicepair")
+        if not executable:
+            return None
+        command = [executable, "validate"]
+        if udid:
+            command += ["-u", udid]
+        return self.programs.run(command).code == 0
+
+    def pair(self, udid):
+        executable = self.tool("idevicepair")
+        if not executable:
+            return None
+        command = [executable, "pair"]
+        if udid:
+            command += ["-u", udid]
+        return self.programs.stream(command)
+
+    def usbmuxd(self):
+        if self.programs.find("systemctl"):
+            result = self.programs.run(["systemctl", "is-active", "usbmuxd"])
+            state = result.out.strip().splitlines()
+            if state:
+                return state[0].strip() == "active"
+            return False
+        if self.programs.find("pgrep"):
+            result = self.programs.run(["pgrep", "-x", "usbmuxd"])
+            if result.code == 124:
+                return False
+            return result.code == 0
+        return None

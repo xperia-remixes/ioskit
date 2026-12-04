@@ -1,0 +1,128 @@
+import os
+import re
+import shutil
+import sys
+import textwrap
+
+RESET = "\033[0m"
+BOLD = "\033[1m"
+CYAN = "\033[36m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+RED = "\033[31m"
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_GLYPHS = "\u256d\u256e\u2570\u256f\u2500\u2502"
+
+
+def _plain(text):
+    return _ANSI.sub("", text)
+
+
+def _fits(text, encoding):
+    try:
+        text.encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
+
+
+def width():
+    return max(60, min(shutil.get_terminal_size((80, 24)).columns, 100))
+
+
+class Console:
+    def __init__(self, color=None, stream=None):
+        self.stream = stream or sys.stdout
+        self.columns = width()
+        self.color = bool(getattr(self.stream, "isatty", lambda: False)()) if color is None else color
+        if os.environ.get("NO_COLOR"):
+            self.color = False
+        encoding = getattr(self.stream, "encoding", None)
+        self.unicode = bool(encoding) and _fits(_GLYPHS, encoding)
+
+    def paint(self, text, code):
+        if not self.color or not code:
+            return text
+        return f"{code}{text}{RESET}"
+
+    def say(self, text=""):
+        print(text, file=self.stream)
+
+    def blank(self):
+        self.say()
+
+    def heading(self, text):
+        self.say(self.paint(text, BOLD))
+
+    def ok(self, text):
+        self.say(f"{self.paint('ok', GREEN)}   {text}")
+
+    def warn(self, text):
+        self.say(f"{self.paint('warn', YELLOW)} {text}")
+
+    def fail(self, text):
+        self.say(f"{self.paint('fail', RED)} {text}")
+
+    def rows(self, pairs, label_width=16, indent=2):
+        for label, value in pairs:
+            self.say(f"{' ' * indent}{label:<{label_width}}{value}")
+
+    def table(self, pairs, label_width=20, indent=2):
+        for label, detail in pairs:
+            width = max(20, self.columns - indent - label_width - 2)
+            lines = textwrap.wrap(detail, width) or [""]
+            pad = " " * indent
+            self.say(f"{pad}{label:<{label_width}}  {lines[0]}")
+            for line in lines[1:]:
+                self.say(f"{pad}{'':<{label_width}}  {line}")
+
+    def steps(self, title, items, indent=2):
+        self.say(f"{' ' * indent}{title}")
+        for number, item in enumerate(items, start=1):
+            width = max(20, self.columns - indent - 4)
+            lines = textwrap.wrap(item, width) or [""]
+            self.say(f"{' ' * (indent + 2)}{number}. {lines[0]}")
+            for line in lines[1:]:
+                self.say(f"{' ' * (indent + 5)}{line}")
+
+    def box(self, lines, title=None):
+        content = []
+        for line in lines:
+            content.extend(textwrap.wrap(line, self.columns - 6) or [""])
+
+        label = title or ""
+        inner = max([len(_plain(line)) for line in content] + [len(label)]) + 2
+        inner = max(inner, len(label) + 2)
+        inner = max(inner, min(68, self.columns - 4))
+        inner = min(inner, self.columns - 4)
+
+        if not self.unicode:
+            edge = "+" + "-" * (inner + 2) + "+"
+            block = [edge]
+            if label:
+                block.append(f"| {label:<{inner}} |")
+                block.append(edge)
+            block.extend(f"| {line:<{inner}} |" for line in content)
+            block.append(edge)
+            return "\n".join(block)
+
+        block = []
+        if label:
+            head = f"\u2500 {label} "
+            block.append("\u256d" + head + "\u2500" * (inner + 2 - len(head)) + "\u256e")
+        else:
+            block.append("\u256d" + "\u2500" * (inner + 2) + "\u256e")
+        block.extend(f"\u2502 {line:<{inner}} \u2502" for line in content)
+        block.append("\u2570" + "\u2500" * (inner + 2) + "\u256f")
+        return "\n".join(block)
+
+    def ask(self, prompt):
+        self.say(prompt)
+        try:
+            return input("> ")
+        except EOFError:
+            return ""
+
+    def confirm(self, word):
+        return self.ask(f"Type '{word}' to continue:").strip().lower() == word

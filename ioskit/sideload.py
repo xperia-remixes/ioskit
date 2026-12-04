@@ -2,6 +2,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from .ui import launcher
 from .usb import lookup
 
 
@@ -38,7 +39,7 @@ class Sideloader:
             self.console.fail("no device in normal mode")
             self.console.rows(
                 [
-                    ("mode", "unlock the phone and run: ioskit device"),
+                    ("mode", f"unlock the phone and run: {launcher()} device"),
                     ("usbmuxd", "needed to see a booted phone"),
                     ("pairing", "tap Trust when the phone asks"),
                 ],

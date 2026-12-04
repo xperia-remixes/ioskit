@@ -5,6 +5,7 @@ from .chips import CHECKM8, UNSUPPORTED, USBLITER8
 from .installer import Installer, is_root
 from .programs import Programs
 from .sideload import Sideloader
+from .ui import launcher
 from .usb import Usb, lookup
 
 BACKENDS = ("checkra1n",)
@@ -75,7 +76,7 @@ class Engine:
     def no_device(self):
         if not self.usb.has_tools():
             self.console.fail("no USB tools installed")
-            self.console.say("run: ioskit install-dependencies")
+            self.console.say(f"run: {launcher()} install-dependencies")
             return 2
 
         self.console.fail("no device found")
@@ -214,7 +215,7 @@ class Engine:
             self.console.blank()
 
         self.console.say("leave either mode: hold Side (or Home) until the Apple logo appears")
-        self.console.say("check the mode with: ioskit device")
+        self.console.say(f"check the mode with: {launcher()} device")
         return 0
 
     def usbliter8(self, request):

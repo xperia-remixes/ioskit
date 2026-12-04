@@ -9,7 +9,8 @@ for your Apple ID: Impactor's own CLI handles signing.
 ## Requirements
 
 - Linux, Python 3.10 or newer, no Python packages.
-- USB tools: `usbmuxd`, `ideviceinfo` from libimobiledevice and `irecovery` from libirecovery.
+- USB tools: `usbmuxd` and `ideviceinfo` from libimobiledevice; `irecovery` from libirecovery for
+  DFU and recovery reports.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
 - Optional: `checkra1n` and `usbliter8ctl`.
 

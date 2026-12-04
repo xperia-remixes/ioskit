@@ -54,6 +54,7 @@ class Installer:
         self.console = console
         self.programs = programs
         self.usb = usb
+        self.aur_hint = False
 
     def helper(self):
         for name in ("yay", "paru"):
@@ -117,7 +118,8 @@ class Installer:
         if no_recovery:
             self.console.warn("irecovery is missing; DFU and recovery reports need it")
             if self.manager() == "pacman":
-                self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
+                if not self.aur_hint:
+                    self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
             else:
                 self.console.say("install irecovery with your package manager")
         if missing:
@@ -193,13 +195,13 @@ class Installer:
             return
         package = entry[0]
         helper = self.helper()
+        if helper is None:
+            return
         self.console.blank()
-        if helper is None or is_root():
-            if is_root():
-                self.console.warn("run the AUR step as your user, not root")
-            else:
-                self.console.warn(f"{package} comes from the AUR")
+        if is_root():
+            self.console.warn("run the AUR step as your user, not root")
             self.console.rows([("install", f"yay -S {package}")], label_width=8)
+            self.aur_hint = True
             return
         command = [helper, "-S", "--needed", "--noconfirm", package]
         code = self.programs.stream(command)

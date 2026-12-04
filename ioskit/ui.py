@@ -31,6 +31,16 @@ def width():
     return max(60, min(shutil.get_terminal_size((80, 24)).columns, 100))
 
 
+def launcher():
+    argv = sys.argv[0] or "ioskit.py"
+    name = os.path.basename(argv)
+    if name == "ioskit":
+        return "ioskit"
+    if name.endswith(".py"):
+        return f"{os.path.basename(sys.executable)} {argv}"
+    return argv
+
+
 class Console:
     def __init__(self, color=None, stream=None):
         self.stream = stream or sys.stdout

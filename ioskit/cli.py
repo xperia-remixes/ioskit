@@ -4,7 +4,7 @@ import sys
 
 from . import __version__
 from .engine import Engine, Request
-from .ui import CYAN, Console, width
+from .ui import CYAN, Console, launcher, width
 
 COMMANDS = (
     ("install-dependencies", "install-dependencies", ("install_dependencies",), "", "install the USB tools"),
@@ -17,9 +17,9 @@ COMMANDS = (
 )
 
 EXAMPLES = (
-    "ioskit device",
-    "ioskit sideload MyApp.ipa --sign",
-    "ioskit guide dfu",
+    "device",
+    "sideload MyApp.ipa --sign",
+    "guide dfu",
 )
 
 
@@ -53,7 +53,7 @@ def help_page(console):
     lines = [
         "identify an iPhone over USB and see which exploit routes apply",
         "",
-        "usage: ioskit <command> [options]",
+        f"usage: {launcher()} <command> [options]",
         "",
         "commands",
     ]
@@ -68,12 +68,12 @@ def help_page(console):
         "",
         "examples",
     ]
-    lines.extend(f"  {example}" for example in EXAMPLES)
+    lines.extend(f"  {launcher()} {example}" for example in EXAMPLES)
     console.say(console.paint(console.box(lines, title=f"ioskit {__version__}"), CYAN))
 
 
 def build(console):
-    parser = argparse.ArgumentParser(prog="ioskit", add_help=False)
+    parser = argparse.ArgumentParser(prog=launcher(), add_help=False)
     parser.add_argument("-h", "--help", action=Help, console=console)
     parser.add_argument("-v", "--version", action="version", version=f"ioskit {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="command", required=True, parser_class=Parser)

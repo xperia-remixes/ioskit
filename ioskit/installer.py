@@ -116,7 +116,10 @@ class Installer:
         self.console.blank()
         if no_recovery:
             self.console.warn("irecovery is missing; DFU and recovery reports need it")
-            self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
+            if self.manager() == "pacman":
+                self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
+            else:
+                self.console.say("install irecovery with your package manager")
         if missing:
             self.console.say("no sideloading tool yet; pick one:")
             self.console.rows(
@@ -182,7 +185,7 @@ class Installer:
         self.console.blank()
         self.report()
         self.hints()
-        return 0 if all(self.programs.find(name) for name in REQUIRED) and self.daemon() else 2
+        return 0 if self.programs.find("ideviceinfo") and self.daemon() else 2
 
     def aur(self, manager):
         entry = AUR.get(manager)
@@ -199,7 +202,6 @@ class Installer:
             self.console.rows([("install", f"yay -S {package}")], label_width=8)
             return
         command = [helper, "-S", "--needed", "--noconfirm", package]
-        self.console.say(f"AUR: {' '.join(command)}")
         code = self.programs.stream(command)
         if code != 0:
             self.console.warn(f"{helper} exited with {code}")

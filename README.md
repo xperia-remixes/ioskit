@@ -13,8 +13,8 @@ for your Apple ID: Impactor's own CLI handles signing.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
 - Optional: `checkra1n` and `usbliter8ctl`.
 
-The entry point stops on Python older than 3.10 with a one-line message. On Windows and macOS the
-help and version pages still work; every command that touches a phone refuses to run.
+The entry point stops on Python older than 3.10 with a one-line message. On Windows and macOS only
+the help and version pages work; every other command refuses to run.
 
 ## Install
 
@@ -65,8 +65,9 @@ yay -S libirecovery ideviceinstaller
 ```
 
 `install-dependencies` runs `yay` or `paru` for `libirecovery` when one of them is installed, and
-prints the command when neither is. `ideviceinstaller` is optional there because `plumesign` installs
-apps as well.
+prints the command when neither is. Without an AUR helper the core tools still install and the command
+exits 0 with that warning; DFU and recovery reports wait until `irecovery` is there. `ideviceinstaller`
+is optional there because `plumesign` installs apps as well.
 
 ### 4. Make the phone visible
 
@@ -212,7 +213,7 @@ A booted iPhone:
 
 ```text
 device
-  udid     00008030000e1c2d3e4f
+  udid     00008030-000E1C2D3E4F802E
   mode     normal (iOS running)
   model    iPhone11,2
   ios      16.7.10 (20H350)

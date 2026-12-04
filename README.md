@@ -26,8 +26,9 @@ git clone https://github.com/checkra1n-Team/ioskit.git
 cd ioskit
 ```
 
-Copying the folder over works too: only `ioskit.py` and `ioskit/` are needed. A clone also brings
-`install-dependencies.sh`, which runs the dependency step below.
+Copying the folder over works too: `ioskit.py`, `ioskit/` and `LICENSE` are all needed, because the
+license has to travel with copies. A clone also brings `install-dependencies.sh`, which runs the
+dependency step below.
 
 ### 2. Check Python
 
@@ -286,7 +287,9 @@ build is supported. Check the backend you actually run.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). It fits because ioskit runs the tools it needs as separate programs
+instead of linking against them; Apache-2.0 adds a patent grant and GPL-3.0 keeps derivatives open if
+you would rather have one of those.
 
-ioskit launches other programs: libimobiledevice and libirecovery, checkra1n, and Impactor's
-`plumesign`. Each of those keeps its own license.
+ioskit launches other programs: libimobiledevice and libirecovery, checkra1n, Impactor's `plumesign`,
+and the other tools it asks you to install. Each keeps its own license.

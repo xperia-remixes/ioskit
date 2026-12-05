@@ -1,9 +1,51 @@
+import platform
+import shutil
+import tempfile
 from pathlib import Path
 
-from .installer import is_root
+from .installer import aur_helper, is_root, package_manager, sudo_prefix
 from .ui import launcher
 
 NAMES = ("checkra1n", "palera1n", "surrealra1n")
+CHECKRA1N_REPO = "https://assets.checkra.in/debian"
+CHECKRA1N_KEY = f"{CHECKRA1N_REPO}/archive.key"
+CHECKRA1N_GPG = "/usr/share/keyrings/checkra1n.gpg"
+CHECKRA1N_LIST = "/etc/apt/sources.list.d/checkra1n.list"
+CHECKRA1N_BIN = "/usr/local/bin/checkra1n"
+CHECKRA1N_PAGE = "https://checkra.in/linux"
+# 0.12.4 is checkra1n's last build (2021), and these links are
+# content-addressed, so they don't move.
+CHECKRA1N_CLI = {
+    "x86_64": (
+        "https://assets.checkra.in/downloads/linux/cli/x86_64/"
+        "dac9968939ea6e6bfbdedeb41d7e2579c4711dc2c5083f91dced66ca397dc51d/checkra1n"
+    ),
+    "arm": (
+        "https://assets.checkra.in/downloads/linux/cli/arm/"
+        "ff05dfb32834c03b88346509aec5ca9916db98de3019adf4201a2a6efe31e9f5/checkra1n"
+    ),
+    "arm64": (
+        "https://assets.checkra.in/downloads/linux/cli/arm64/"
+        "43019a573ab1c866fe88edb1f2dd5bb38b0caf135533ee0d6e3ed720256b89d0/checkra1n"
+    ),
+    "i486": (
+        "https://assets.checkra.in/downloads/linux/cli/i486/"
+        "77779d897bf06021824de50f08497a76878c6d9e35db7a9c82545506ceae217e/checkra1n"
+    ),
+}
+CLI_ARCH = {
+    "x86_64": "x86_64",
+    "amd64": "x86_64",
+    "aarch64": "arm64",
+    "arm64": "arm64",
+    "armv6l": "arm",
+    "armv7l": "arm",
+    "arm": "arm",
+    "i386": "i486",
+    "i486": "i486",
+    "i586": "i486",
+    "i686": "i486",
+}
 PALERA1N = "https://static.palera.in/scripts/install.sh"
 # palera1n's installer asks whether to download the newest beta or the
 # 2.x release. The beta is the build that boots rootful without a fakefs,
@@ -54,13 +96,6 @@ class Jailbreaks:
         self.console = console
         self.programs = programs
 
-    def helper(self):
-        for name in ("yay", "paru"):
-            executable = self.programs.find(name)
-            if executable:
-                return executable
-        return None
-
     def installed(self, name):
         if name == "surrealra1n":
             return SCRIPT.exists()
@@ -68,7 +103,7 @@ class Jailbreaks:
 
     def install(self, name):
         if name == "checkra1n":
-            return self.aur("checkra1n-cli")
+            return self.checkra1n()
         if name == "palera1n":
             return self.palera1n()
         if name == "surrealra1n":
@@ -76,12 +111,169 @@ class Jailbreaks:
         self.console.fail(f"there's no backend called {name}")
         return 2
 
-    def aur(self, package):
-        helper = self.helper()
-        if not helper:
-            self.console.fail(f"{package} lives in the AUR")
-            self.console.rows([("install", f"yay -S {package}")], label_width=8)
+    def checkra1n(self):
+        if self.installed("checkra1n"):
+            self.console.ok("checkra1n is already installed")
+            return 0
+        manager = package_manager(self.programs)
+        machine = platform.machine().lower()
+        arch = CLI_ARCH.get(machine)
+        if manager == "pacman":
+            return self.checkra1n_aur("checkra1n-cli")
+        if arch is None:
+            self.console.fail(f"no checkra1n build for {machine}")
+            self.console.say(f"look at {CHECKRA1N_PAGE} yourself")
             return 2
+        if manager == "apt-get" and arch == "x86_64":
+            return self.checkra1n_deb(arch)
+        return self.checkra1n_cli(arch)
+
+    def prepared(self):
+        curl = self.programs.find("curl")
+        wget = self.programs.find("wget")
+        if not curl and not wget:
+            self.console.fail("installing checkra1n needs curl or wget")
+            return None
+        prefix = sudo_prefix(self.programs)
+        if prefix is None:
+            self.console.fail("installing checkra1n needs root or sudo")
+            return None
+        installer = self.programs.find("install") or "install"
+        return curl, wget, prefix, installer
+
+    def checkra1n_deb(self, arch):
+        ready = self.prepared()
+        if ready is None:
+            return 2
+        curl, wget, prefix, installer = ready
+        gpg = self.programs.find("gpg")
+        if not gpg:
+            self.console.warn("adding checkra1n's repo needs gpg")
+            self.console.say("trying its static CLI build instead")
+            return self.checkra1n_cli(arch)
+
+        self.console.say("checkra1n comes from its own apt repo:")
+        self.console.rows(
+            [
+                ("key", f"{CHECKRA1N_KEY} -> {CHECKRA1N_GPG}"),
+                ("repo", f"{CHECKRA1N_REPO} -> {CHECKRA1N_LIST}"),
+                ("install", "apt-get update, then apt-get install checkra1n"),
+            ],
+            label_width=8,
+        )
+        self.console.blank()
+        if not self.console.confirm("install"):
+            return 1
+
+        temp = Path(tempfile.mkdtemp(prefix="ioskit-"))
+        try:
+            archive = temp / "archive.key"
+            keyring = temp / "checkra1n.gpg"
+            listing = temp / "checkra1n.list"
+            listing.write_text(
+                f"deb [signed-by={CHECKRA1N_GPG}] {CHECKRA1N_REPO} /\n",
+                encoding="utf-8",
+            )
+            if not self.downloaded(archive, CHECKRA1N_KEY, curl, wget, "the key"):
+                return 2
+            result = self.programs.run(
+                [gpg, "--dearmor", "--yes", "-o", str(keyring), str(archive)]
+            )
+            if result.code != 0 or not keyring.exists():
+                self.console.fail(f"couldn't unpack the key (gpg exited with {result.code})")
+                message = result.err.strip().splitlines()
+                if message:
+                    self.console.say(f"  {message[-1]}")
+                return 2
+            if not self.stepped(
+                prefix + [installer, "-D", "-m", "0644", str(keyring), CHECKRA1N_GPG],
+                "installing the key",
+            ):
+                self.console.say("trying the static CLI build instead")
+                return self.checkra1n_cli(arch)
+            if not self.stepped(
+                prefix + [installer, "-D", "-m", "0644", str(listing), CHECKRA1N_LIST],
+                "writing the repo list",
+            ):
+                self.console.say("trying the static CLI build instead")
+                return self.checkra1n_cli(arch)
+            if not self.stepped(prefix + ["apt-get", "update"], "apt-get update"):
+                self.console.say("apt-get update didn't finish; trying the static CLI build")
+                return self.checkra1n_cli(arch)
+            if not self.stepped(
+                prefix + ["apt-get", "install", "-y", "checkra1n"], "apt-get install"
+            ):
+                self.console.say("the 0.12.4 deb needs libncurses5, which newer distros dropped")
+                code = self.checkra1n_cli(arch)
+                if code != 0:
+                    self.console.say(f"the repo stays at {CHECKRA1N_LIST}; remove it if you like")
+                return code
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+
+        if not self.installed("checkra1n"):
+            self.console.warn("apt-get finished, but checkra1n isn't on PATH")
+            return 2
+        self.console.ok("installed checkra1n")
+        return 0
+
+    def checkra1n_cli(self, arch):
+        ready = self.prepared()
+        if ready is None:
+            return 2
+        curl, wget, prefix, installer = ready
+        self.console.say("checkra1n's static CLI build needs no packages:")
+        self.console.say(f"  {arch} build, into {CHECKRA1N_BIN}")
+        self.console.blank()
+        if not self.console.confirm("install"):
+            return 1
+        temp = Path(tempfile.mkdtemp(prefix="ioskit-"))
+        try:
+            binary = temp / "checkra1n"
+            if not self.downloaded(binary, CHECKRA1N_CLI[arch], curl, wget, f"the {arch} build"):
+                self.console.say(f"grab it yourself: {CHECKRA1N_PAGE}")
+                return 2
+            if not self.stepped(
+                prefix + [installer, "-D", "-m", "0755", str(binary), CHECKRA1N_BIN],
+                "installing checkra1n",
+            ):
+                return 2
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+        if not self.installed("checkra1n"):
+            self.console.warn("checkra1n is installed, but it isn't on PATH")
+            return 2
+        self.console.ok(f"installed checkra1n in {Path(CHECKRA1N_BIN).parent}")
+        return 0
+
+    def downloaded(self, target, url, curl, wget, what):
+        if curl:
+            fetch = [curl, "-fsSL", "-o", str(target), url]
+        else:
+            fetch = [wget, "-qO", str(target), url]
+        code = self.programs.stream(fetch)
+        if code != 0 or not target.exists():
+            self.console.fail(f"couldn't download {what}")
+            return False
+        return True
+
+    def stepped(self, command, what):
+        code = self.programs.stream(command)
+        if code != 0:
+            self.console.fail(f"{what} failed (exit {code})")
+            return False
+        return True
+
+    def checkra1n_aur(self, package):
+        helper = aur_helper(self.programs)
+        if not helper:
+            arch = CLI_ARCH.get(platform.machine().lower())
+            if arch is None:
+                self.console.fail(f"{package} lives in the AUR")
+                self.console.rows([("install", f"yay -S {package}")], label_width=8)
+                return 2
+            self.console.warn("no AUR helper found; using checkra1n's static CLI build")
+            return self.checkra1n_cli(arch)
         if is_root():
             self.console.warn("run the AUR step as your user, not root")
             return 2
@@ -91,8 +283,12 @@ class Jailbreaks:
             return 1
         code = self.programs.stream(command)
         if code != 0:
-            self.console.fail(f"{helper} exited with {code}")
-            return 2
+            arch = CLI_ARCH.get(platform.machine().lower())
+            if arch is None:
+                self.console.fail(f"{helper} exited with {code}")
+                return 2
+            self.console.warn(f"{helper} exited with {code}; using checkra1n's static CLI build")
+            return self.checkra1n_cli(arch)
         self.console.ok(f"installed {package}")
         return 0
 

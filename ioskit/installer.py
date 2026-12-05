@@ -49,6 +49,35 @@ def os_release():
     return values
 
 
+def aur_helper(programs):
+    for name in ("yay", "paru"):
+        executable = programs.find(name)
+        if executable:
+            return executable
+    return None
+
+
+def sudo_prefix(programs):
+    if is_root():
+        return []
+    sudo = programs.find("sudo")
+    if not sudo:
+        return None
+    return [sudo]
+
+
+def package_manager(programs):
+    release = os_release()
+    names = [release.get("ID", "")]
+    names += release.get("ID_LIKE", "").split()
+    preferred = [DISTROS[name] for name in names if name in DISTROS]
+    order = preferred + [name for name in ("apt-get", "dnf", "pacman") if name not in preferred]
+    for name in order:
+        if programs.find(name):
+            return name
+    return None
+
+
 class Installer:
     def __init__(self, console, programs, usb):
         self.console = console
@@ -57,11 +86,7 @@ class Installer:
         self.aur_hint = False
 
     def helper(self):
-        for name in ("yay", "paru"):
-            executable = self.programs.find(name)
-            if executable:
-                return executable
-        return None
+        return aur_helper(self.programs)
 
     def daemon(self):
         if self.programs.find("usbmuxd"):
@@ -85,28 +110,16 @@ class Installer:
         self.console.rows(pairs, label_width=18)
 
     def manager(self):
-        release = os_release()
-        names = [release.get("ID", "")]
-        names += release.get("ID_LIKE", "").split()
-        preferred = [DISTROS[name] for name in names if name in DISTROS]
-        order = preferred + [name for name in ("apt-get", "dnf", "pacman") if name not in preferred]
-        for name in order:
-            if self.programs.find(name):
-                return name
-        return None
+        return package_manager(self.programs)
 
     def command(self, manager):
+        prefix = sudo_prefix(self.programs)
+        if prefix is None:
+            return None
         packages = PACKAGES[manager]
         if manager == "pacman":
-            command = [manager, "-S", "--needed", "--noconfirm", *packages]
-        else:
-            command = [manager, "install", "-y", *packages]
-        if not is_root():
-            sudo = self.programs.find("sudo")
-            if not sudo:
-                return None
-            command.insert(0, sudo)
-        return command
+            return prefix + [manager, "-S", "--needed", "--noconfirm", *packages]
+        return prefix + [manager, "install", "-y", *packages]
 
     def hints(self):
         no_recovery = not self.programs.find("irecovery")

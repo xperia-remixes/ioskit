@@ -146,15 +146,21 @@ flatpak install flathub dev.khcrysalis.PlumeImpactor
 
 ### 8. checkra1n, if you want it
 
-`checkra1n` lives in the AUR as `checkra1n-cli`. Let ioskit install it, then run it:
+On Ubuntu and Debian, ioskit adds checkra1n's own apt repo and installs the package. If that
+doesn't work (the 0.12.4 deb wants libncurses5, which newer distros dropped), or you're on
+another distro, it downloads checkra1n's static CLI build (x86_64, arm, arm64 or i486) into
+`/usr/local/bin`. On Arch it comes from the AUR as `checkra1n-cli`. Either way, let ioskit install
+it, then run it:
 
 ```bash
 python3 ioskit.py install checkra1n
 sudo python3 ioskit.py run checkra1n
 ```
 
-It asks before doing anything. Install it as your user, not root. checkra1n handles iOS 14.8.1 and
-older; from iOS 15 on you want palera1n.
+It asks before doing anything and prints the repo, the download or the AUR command first. The AUR
+step runs as your user; the apt repo and CLI steps ask for sudo. Running checkra1n still needs root.
+If it's already installed, `install` says so and stops. checkra1n handles iOS 14.8.1 and older; from
+iOS 15 on you want palera1n.
 
 ## Commands
 
@@ -164,7 +170,7 @@ The table says `ioskit` for readability. If you skipped the symlink in step 5, p
 | Command | Aliases | What it does |
 | --- | --- | --- |
 | `ioskit install-dependencies` | `install_dependencies` | Works out your distribution, prints the package commands, asks, then reports what's there. |
-| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (its own script, beta) or `surrealra1n` (a clone). |
+| `ioskit install <backend>` | | Installs `checkra1n` (the apt repo on Debian and Ubuntu, the static CLI build elsewhere, or the AUR on Arch), `palera1n` (its own script, beta) or `surrealra1n` (a clone). |
 | `ioskit launch [backend]` | | Lists the backends and their state, installs a missing one if you say yes, then starts it. No backend means it asks. |
 | `ioskit device [--udid UDID]` | | Shows connected phones: mode, chip, ECID, route and pairing. `--udid` narrows it to one booted phone. |
 | `ioskit detect [--watch] [--seconds N]` | `detector` | Reads the boot mode over USB and names `irecovery` or `lsusb`; `--watch` prints each change for `--seconds` (30 by default). |
@@ -339,9 +345,10 @@ iOS build works. Check the backend you're actually going to run.
   a free-account limit all show up right there.
 - **Several phones are connected**: list them with `ioskit device`, then pass `--udid` to `device`,
   `guide dfu` or `sideload`.
-- **`run checkra1n` does nothing**: checkra1n needs root and a real build. Install the AUR package
-  with `python3 ioskit.py install checkra1n`, then run it with `sudo`. It handles iOS 14.8.1 and
-  older; from iOS 15 on, use `palera1n`.
+- **`run checkra1n` does nothing**: checkra1n needs root and a real build. Install it with
+  `python3 ioskit.py install checkra1n` (the apt repo on Debian and Ubuntu, the AUR on Arch, or the
+  static CLI build elsewhere), then run it with `sudo`. It handles iOS 14.8.1 and older; from iOS 15
+  on, use `palera1n`.
 - **`launch` says a backend isn't installed**: it offered to install it; if you said no, it prints
   the `ioskit install <backend>` command instead.
 - **`launch palera1n` stops on a booted phone**: it needs DFU first. Say yes to its guide prompt,
@@ -358,8 +365,9 @@ iOS build works. Check the backend you're actually going to run.
   Replug, unlock, tap Trust, and run `sudo systemctl enable --now usbmuxd`.
 - **ECID is missing**: unlock, tap Trust, then check `ideviceinfo -k UniqueChipID`. `device` and
   `diagnose` read that key in normal mode.
-- **`palera1n` isn't installed**: run `python3 ioskit.py install palera1n`. `checkra1n` is in the
-  AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
+- **`palera1n` isn't installed**: run `python3 ioskit.py install palera1n`. `checkra1n` comes from
+  its apt repo, the static CLI build or the AUR (`checkra1n-cli`), and `surrealra1n` is cloned
+  under `~/.local/share/ioskit`.
 - **`install palera1n` picks the beta**: the installer would ask beta or 2.x release; ioskit
   answers with the newest tag, so a newer beta wins over the release, and that build can boot
   rootful without a fakefs. If that question ever changes, `install` stops instead of guessing. The

@@ -79,7 +79,8 @@ class Engine:
     def install(self, request):
         backend = request.text("backend")
         if not backend:
-            self.console.fail("missing the backend")
+            self.console.fail("which backend?")
+            self.console.say("checkra1n, palera1n or surrealra1n")
             return 2
         return self.jailbreaks.install(backend)
 
@@ -90,15 +91,15 @@ class Engine:
         if backend is None:
             return 1
         if backend not in BACKENDS:
-            self.console.fail(f"unknown backend: {backend}")
+            self.console.fail(f"there's no backend called {backend}")
             return 2
 
         if not self.jailbreaks.installed(backend):
-            self.console.warn(f"{backend} is not installed")
+            self.console.warn(f"{backend} isn't installed yet")
             if not self.console.interactive():
                 self.console.say(f"run: {launcher()} install {backend}")
                 return 2
-            self.console.say("it is installed first, then launched")
+            self.console.say("installing it first, then starting it")
             code = self.jailbreaks.install(backend)
             if code != 0 or not self.jailbreaks.installed(backend):
                 return code or 2
@@ -107,24 +108,22 @@ class Engine:
         if backend == "checkra1n":
             version = self.normal_version()
             if version and not checkra1n_ios(version):
-                self.console.fail(
-                    f"checkra1n supports iOS 14.8.1 or older; this phone reports {version}"
-                )
-                self.console.say("use palera1n on iOS 15 or newer")
+                self.console.fail(f"checkra1n stops at iOS 14.8.1, and this phone is on {version}")
+                self.console.say("on iOS 15 or newer, use palera1n")
                 return 2
         if backend == "palera1n":
             state = self.passcode_state()
             if state:
-                self.console.fail("palera1n needs the passcode off on A11")
-                self.console.say("disable the passcode, then run it again")
+                self.console.fail("palera1n can't work with a passcode on A11; turn it off first")
+                self.console.say("once it's off, run this again")
                 return 2
             if state is None and self.usb.normal_devices():
-                self.console.warn("could not read whether the passcode is off")
+                self.console.warn("couldn't read whether the passcode is off")
             if self.usb.normal_devices():
                 self.console.say("palera1n needs the phone in DFU first")
                 if not self.console.interactive():
                     self.console.say(f"run it first: {launcher()} guide dfu")
-                    self.console.say("then run launch again")
+                    self.console.say("then try launch again")
                     return 2
                 answer = self.console.ask("run the DFU guide now? [Y/n]:")
                 if answer is None:
@@ -138,8 +137,8 @@ class Engine:
         return self.jailbreaks.run(backend)
 
     def pick_backend(self):
-        self.console.heading("launch a backend")
-        self.console.say("a backend that is not installed is installed first")
+        self.console.heading("which backend?")
+        self.console.say("anything not installed gets installed first")
         self.console.blank()
         for index, name in enumerate(BACKENDS, start=1):
             state = "installed" if self.jailbreaks.installed(name) else "not installed"
@@ -152,7 +151,7 @@ class Engine:
         if not answer:
             return BACKENDS[0]
         if not answer.isdigit() or not 1 <= int(answer) <= len(BACKENDS):
-            self.console.fail(f"not in the list: {answer}")
+            self.console.fail(f"that's not on the list: {answer}")
             return None
         return BACKENDS[int(answer) - 1]
 
@@ -168,15 +167,13 @@ class Engine:
                 if device.udid and device.udid.lower() == udid.lower()
             ]
             if not matching:
+                if boot is None and not devices:
+                    return self.no_device()
+                code = self.dfu.mismatch(udid)
                 if boot is not None:
-                    mode = (lookup(boot.boot, "MODE") or "").upper()
-                    label = LABELS.get(mode, LABELS[RECOVERY])
-                    self.console.fail(f"no normal-mode device with UDID {udid}")
-                    self.console.say(f"a phone is in {label}; --udid picks a booted phone")
                     self.console.blank()
                     self.boot_device(boot)
-                    return 1
-                return self.no_device()
+                return code
             devices = matching
             boot = None
 
@@ -195,7 +192,7 @@ class Engine:
         self.console.heading("device")
         report = self.dfu.detector.current()
         if report.mode == NORMAL:
-            self.console.fail(f"USB reports {report.label()} but ideviceinfo did not answer")
+            self.console.fail(f"USB sees {report.label()}, but ideviceinfo didn't answer")
             self.console.rows(
                 [
                     ("ideviceinfo", self.usb.tool("ideviceinfo") or "missing"),
@@ -210,12 +207,12 @@ class Engine:
             return 1
 
         if report.mode in (RECOVERY, DFU):
-            self.console.fail(f"USB reports {report.label()} but the phone tools did not answer")
+            self.console.fail(f"USB sees {report.label()}, but the phone tools didn't answer")
             self.console.rows(
                 [
                     ("irecovery", self.usb.tool("irecovery") or "missing"),
-                    ("usbmuxd", "not needed for recovery or DFU"),
-                    ("unlock", "not needed for recovery or DFU"),
+                    ("usbmuxd", "not needed here"),
+                    ("unlock", "not needed here"),
                 ],
                 label_width=9,
             )
@@ -225,14 +222,14 @@ class Engine:
             return 1
 
         if not self.usb.has_tools():
-            self.console.fail("no USB tools installed")
+            self.console.fail("the USB tools aren't installed")
             self.console.say(f"run: {launcher()} install-dependencies")
             return 2
 
-        self.console.fail("no device found")
+        self.console.fail("no phone showed up")
         host_hints(self.console)
         self.console.blank()
-        self.console.say(f"run: {launcher()} diagnose to name the missing host check")
+        self.console.say(f"run: {launcher()} diagnose to find the missing host check")
         self.console.say(f"when the phone appears, run: {launcher()} launch")
         return 1
 
@@ -292,7 +289,7 @@ class Engine:
 
     def detect(self, request):
         self.console.heading("DFU detector")
-        self.console.say("the mode is read over USB; no buttons and no unlock are needed")
+        self.console.say("the mode is read over USB; no buttons, no unlocking")
         self.console.blank()
 
         if not request.flag("watch"):
@@ -316,7 +313,7 @@ class Engine:
             return 0
 
         seconds = max(1, request.number("seconds", 30))
-        self.console.say(f"watching USB for {seconds} seconds; change the phone's mode")
+        self.console.say(f"watching USB for {seconds} seconds; change the mode on the phone")
         self.console.blank()
 
         def announce(report):
@@ -336,8 +333,8 @@ class Engine:
         return 0
 
     def compatibility(self, request):
-        self.console.say("a chip family sets a route, not a promise.")
-        self.console.say("The backend decides which models and iOS builds it supports.")
+        self.console.say("The chip family picks a route. It isn't a promise.")
+        self.console.say("Whether a model or an iOS build works is up to the backend.")
         for route in (CHECKM8, USBLITER8, UNSUPPORTED):
             self.console.blank()
             self.console.heading(chips.ROUTES[route])
@@ -349,10 +346,13 @@ class Engine:
                 label_width=10,
             )
         self.console.blank()
-        self.console.heading("back end")
+        self.console.heading("backends")
         self.console.table(
             [
-                ("checkm8", "checkra1n up to iOS 14.8.1; palera1n adds A8-A11; surrealra1n downgrades"),
+                (
+                    "checkm8",
+                    "checkra1n up to iOS 14.8.1, palera1n adds A8-A11, surrealra1n can downgrade",
+                ),
                 ("usbliter8", "needs an RP2350 board wired to the phone's data lines"),
             ],
             label_width=12,
@@ -362,9 +362,9 @@ class Engine:
     def guide(self, request):
         topic = request.text("topic")
         udid = request.text("udid")
-        self.console.say("restoring from DFU erases the phone.")
-        self.console.say("ioskit never starts a restore or update itself.")
-        self.console.say("a backend can downgrade after you confirm.")
+        self.console.say("A restore started from DFU wipes the phone.")
+        self.console.say("ioskit won't start a restore or an update on its own.")
+        self.console.say("a backend can downgrade once you say yes.")
         self.console.blank()
 
         if topic in (None, "recovery"):
@@ -417,20 +417,20 @@ class Engine:
         self.console.blank()
 
         if not info:
-            self.console.warn("ideviceinfo is missing")
+            self.console.warn("ideviceinfo isn't installed")
             self.console.say(f"run: {launcher()} install-dependencies")
         if visible is None:
-            self.console.say("lsusb is missing; install usbutils, then rerun diagnose")
+            self.console.say("lsusb isn't installed; install usbutils and run this again")
         if udevadm is None:
-            self.console.say("udevadm is missing; install udev (usually part of systemd)")
+            self.console.say("udevadm isn't there; it comes with udev, which ships with systemd")
         if rules is False:
-            self.console.say("udev rules are missing; reinstall usbmuxd, then replug")
+            self.console.say("the udev rules are missing; reinstall usbmuxd, then replug the phone")
         if enter is None:
-            self.console.say("ideviceenterrecovery is missing; guide dfu falls back to the buttons")
+            self.console.say("ideviceenterrecovery isn't installed; guide dfu has to use the buttons")
         if report.mode in (RECOVERY, DFU):
             self.console.ok(f"the detector sees {LABELS[report.mode]}")
             if not recovery:
-                self.console.warn("irecovery is missing; the chip and route need it")
+                self.console.warn("irecovery is missing, and the chip and route need it")
                 self.console.say(f"run: {launcher()} install-dependencies")
             return 0
         if devices:
@@ -439,9 +439,9 @@ class Engine:
 
         self.console.fail("no phone over USB")
         if visible is False:
-            self.console.say("lsusb sees no Apple device: use a data cable in a direct port, not a hub")
+            self.console.say("lsusb can't see an Apple device: use a data cable in a direct port")
         self.console.say("unlock the phone and tap Trust when it asks")
-        self.console.say("replug after installing so the udev rules apply")
+        self.console.say("replug the phone after installing, so the new rules apply")
         self.console.say("start usbmuxd: sudo systemctl enable --now usbmuxd")
         return 1
 
@@ -451,7 +451,7 @@ class Engine:
             [
                 ("target chips", "A12 (0x8020) and A13 (0x8030)"),
                 ("hardware", "an RP2350 board wired to the phone's USB data lines"),
-                ("desktop role", "control only; a PC USB port cannot trigger it"),
+                ("desktop role", "control only; a plain PC USB port can't do it"),
             ],
             label_width=14,
         )
@@ -459,13 +459,13 @@ class Engine:
         executable = self.programs.find("usbliter8ctl")
         self.console.rows([("usbliter8ctl", executable or "missing")], label_width=14)
         self.console.blank()
-        self.console.say("firmware flashing and boot chains stay out of scope")
+        self.console.say("flashing firmware and boot chains are out of scope")
         return 0
 
     def sideload(self, request):
         ipa = request.text("ipa")
         if not ipa:
-            self.console.fail("missing the IPA path")
+            self.console.fail("which IPA? add its path")
             return 2
         return self.sideloader.run(ipa, request.text("udid"), request.flag("sign"))
 

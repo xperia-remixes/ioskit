@@ -5,9 +5,9 @@ USBLITER8 = "usbliter8"
 UNSUPPORTED = "none"
 
 ROUTES = {
-    CHECKM8: "checkm8: checkra1n (iOS 14.8.1 max), palera1n (A8-A11); surrealra1n downgrades",
-    USBLITER8: "usbliter8 family: needs an RP2350 board",
-    UNSUPPORTED: "no exploit route configured",
+    CHECKM8: "checkm8: checkra1n up to iOS 14.8.1, palera1n for A8-A11; surrealra1n can downgrade",
+    USBLITER8: "usbliter8: needs an RP2350 board wired to the phone",
+    UNSUPPORTED: "no exploit route set up for this chip",
 }
 
 

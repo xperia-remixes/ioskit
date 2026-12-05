@@ -8,16 +8,16 @@ from .usb import lookup
 
 def check_ipa(path):
     if not path.is_file():
-        return "does not exist"
+        return "doesn't exist"
     if path.suffix.lower() != ".ipa":
-        return "not an .ipa file"
+        return "isn't an .ipa"
     try:
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
     except zipfile.BadZipFile:
-        return "not a valid zip archive"
+        return "isn't a valid zip"
     if not any(name.startswith("Payload/") and ".app/" in name for name in names):
-        return "no Payload/*.app inside"
+        return "has no Payload/*.app inside"
     return None
 
 
@@ -36,7 +36,7 @@ class Sideloader:
 
         devices = self.usb.normal_devices()
         if not devices:
-            self.console.fail("no device in normal mode")
+            self.console.fail("no phone is booted")
             self.console.rows(
                 [
                     ("mode", f"unlock the phone and run: {launcher()} device"),
@@ -76,11 +76,11 @@ class Sideloader:
             for device in devices:
                 if device.udid and device.udid.lower() == udid.lower():
                     return device
-            self.console.fail(f"no normal-mode device with UDID {udid}")
+            self.console.fail(f"no booted phone has UDID {udid}")
             return None
         if len(devices) == 1:
             return devices[0]
-        self.console.fail("several devices connected; add --udid")
+        self.console.fail("more than one phone is connected; add --udid")
         self.console.rows(
             [(f"{index}.", self.label(device)) for index, device in enumerate(devices, start=1)],
             label_width=4,
@@ -94,14 +94,14 @@ class Sideloader:
     def pair(self, udid):
         state = self.usb.paired(udid)
         if state is None:
-            self.console.warn("idevicepair is missing; skipping the pairing check")
+            self.console.warn("idevicepair isn't installed, so the pairing check is off")
             return
         if state:
             return
         self.console.say("pairing now; tap Trust on the phone")
         code = self.usb.pair(udid)
         if code != 0 or self.usb.paired(udid) is not True:
-            self.console.warn("pairing did not complete; unlock the phone and try again")
+            self.console.warn("pairing didn't finish; unlock the phone and try again")
 
     def command(self, path, udid):
         installer = self.programs.find("ideviceinstaller")
@@ -119,7 +119,7 @@ class Sideloader:
             command = [plumesign, "device", "-i", str(path)]
             return command + (["-u", udid] if udid else [])
 
-        self.console.fail("no installer found")
+        self.console.fail("neither ideviceinstaller nor plumesign is installed")
         self.console.rows(
             [
                 ("Debian", "sudo apt install ideviceinstaller"),
@@ -134,7 +134,7 @@ class Sideloader:
     def sign(self, path, device):
         executable = self.programs.find("plumesign")
         if not executable:
-            self.console.fail("plumesign (Impactor CLI) is not installed")
+            self.console.fail("plumesign (Impactor's CLI) isn't installed")
             self.console.rows(
                 [
                     ("Linux", "plumesign-linux-* from github.com/claration/Impactor/releases"),
@@ -145,13 +145,13 @@ class Sideloader:
             return 2
 
         if not self.logged_in(executable):
-            self.console.say("plumesign has no saved Apple ID; logging in now")
+            self.console.say("plumesign hasn't got an Apple ID saved; logging in now")
             if self.programs.stream([executable, "account", "login"]) != 0:
-                self.console.fail("login did not complete")
+                self.console.fail("the login didn't finish")
                 return 2
 
         if not device.udid:
-            self.console.fail("this device has no UDID; reconnect it and retry")
+            self.console.fail("this phone has no UDID; plug it back in and try again")
             return 2
 
         self.pair(device.udid)

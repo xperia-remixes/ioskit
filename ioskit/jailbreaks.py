@@ -73,13 +73,13 @@ class Jailbreaks:
             return self.palera1n()
         if name == "surrealra1n":
             return self.surrealra1n()
-        self.console.fail(f"unknown backend: {name}")
+        self.console.fail(f"there's no backend called {name}")
         return 2
 
     def aur(self, package):
         helper = self.helper()
         if not helper:
-            self.console.fail(f"{package} is in the AUR")
+            self.console.fail(f"{package} lives in the AUR")
             self.console.rows([("install", f"yay -S {package}")], label_width=8)
             return 2
         if is_root():
@@ -100,19 +100,19 @@ class Jailbreaks:
         curl = self.programs.find("curl")
         shell = self.programs.find("sh")
         if not curl or not shell:
-            self.console.fail("curl and sh are needed to install palera1n")
+            self.console.fail("installing palera1n needs curl and sh")
             return 2
         self.console.say("ioskit installs the newest build, the beta when GitHub has one")
-        self.console.say("answer its questions, then run palera1n from the shell it leaves open")
+        self.console.say("answer its questions, then run palera1n in the shell it leaves open")
         if not self.console.confirm("install"):
             return 1
         fetched = self.programs.run([curl, "-fsSL", PALERA1N])
         if fetched.code != 0 or not fetched.out.strip():
-            self.console.fail(f"could not download {PALERA1N}")
+            self.console.fail(f"couldn't download {PALERA1N}")
             return 2
         script = pin_beta(fetched.out)
         if script is None:
-            self.console.fail("palera1n's installer changed; ioskit will not guess the build")
+            self.console.fail("palera1n's installer changed; ioskit won't guess the build")
             self.console.say(f"read it first: {PALERA1N}")
             return 2
         code = self.programs.stream([shell, "-c", script])
@@ -125,13 +125,13 @@ class Jailbreaks:
     def surrealra1n(self):
         git = self.programs.find("git")
         if not git:
-            self.console.fail("git is needed to install surrealra1n")
+            self.console.fail("installing surrealra1n needs git")
             return 2
         if SCRIPT.exists():
-            self.console.ok(f"surrealra1n is already installed in {FOLDER}")
+            self.console.ok(f"surrealra1n is already in {FOLDER}")
             return 0
         if FOLDER.exists():
-            self.console.fail(f"{FOLDER} exists without surrealra1n.sh")
+            self.console.fail(f"{FOLDER} is there, but surrealra1n.sh isn't")
             return 2
         self.console.say(f"clone {SURREALRA1N}")
         self.console.say(f"into {FOLDER}")
@@ -152,14 +152,14 @@ class Jailbreaks:
 
     def run(self, name):
         if name not in NAMES:
-            self.console.fail(f"unknown backend: {name}")
+            self.console.fail(f"there's no backend called {name}")
             return 2
         if not self.installed(name):
-            self.console.warn(f"{name} is not installed")
+            self.console.warn(f"{name} isn't installed yet")
             if not self.console.interactive():
                 self.console.say(f"run: {launcher()} install {name}")
                 return 2
-            self.console.say("it is installed first, then launched")
+            self.console.say("installing it first, then starting it")
             code = self.install(name)
             if code != 0 or not self.installed(name):
                 return code or 2
@@ -171,7 +171,7 @@ class Jailbreaks:
     def binary(self, name):
         executable = self.programs.find(name)
         if not executable:
-            self.console.fail(f"{name} is not installed")
+            self.console.fail(f"{name} isn't installed")
             self.console.say(f"run: {launcher()} install {name}")
             return 2
         command = [executable]
@@ -201,12 +201,12 @@ class Jailbreaks:
 
     def surreal_run(self):
         if not SCRIPT.exists():
-            self.console.fail("surrealra1n is not installed")
+            self.console.fail("surrealra1n isn't installed")
             self.console.say(f"run: {launcher()} install surrealra1n")
             return 2
         shell = self.programs.find("bash") or self.programs.find("sh")
         if not shell:
-            self.console.fail("bash or sh is needed to launch surrealra1n")
+            self.console.fail("launching surrealra1n needs bash or sh")
             return 2
         if is_root():
             self.console.fail("run surrealra1n as your user, not root")
@@ -214,10 +214,10 @@ class Jailbreaks:
         try:
             SCRIPT.chmod(0o755)
         except OSError as exc:
-            self.console.warn(f"could not make {SCRIPT.name} readable: {exc}")
+            self.console.warn(f"couldn't make {SCRIPT.name} readable: {exc}")
         self.console.say(f"launch: {shell} {SCRIPT}")
         if not self.console.confirm("launch"):
             return 1
-        self.console.warn("surrealra1n changes the iOS version; read its menu before continuing")
+        self.console.warn("surrealra1n can change the iOS version; read its menu before you go on")
         code = self.programs.stream([shell, str(SCRIPT)], cwd=str(FOLDER))
         return 0 if code == 0 else 2

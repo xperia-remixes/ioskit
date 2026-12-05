@@ -116,7 +116,7 @@ class Installer:
             return
         self.console.blank()
         if no_recovery:
-            self.console.warn("irecovery is missing; DFU and recovery reports need it")
+            self.console.warn("irecovery is missing, and DFU and recovery reports need it")
             if self.manager() == "pacman":
                 if not self.aur_hint:
                     self.console.rows([("Arch", "yay -S libirecovery")], label_width=8)
@@ -134,7 +134,7 @@ class Installer:
                 label_width=10,
             )
         if stopped:
-            self.console.warn("usbmuxd is not running")
+            self.console.warn("usbmuxd isn't running")
             self.console.say("start it with: sudo systemctl enable --now usbmuxd")
 
     def install(self):

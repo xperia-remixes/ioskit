@@ -101,7 +101,8 @@ class Console:
 
     def rows(self, pairs, label_width=16, indent=2):
         for label, value in pairs:
-            self.say(f"{' ' * indent}{label:<{label_width}}{value}")
+            gap = max(label_width, len(label) + 2)
+            self.say(f"{' ' * indent}{label:<{gap}}{value}")
 
     def table(self, pairs, label_width=20, indent=2):
         for label, detail in pairs:

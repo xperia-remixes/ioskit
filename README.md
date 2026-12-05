@@ -1,37 +1,37 @@
 # ioskit
 
-Identify an iPhone over USB, watch it enter recovery or DFU, see which exploit routes its chip family
-allows, and launch a jailbreak backend or install an IPA on it. Linux only for now.
+Plug in an iPhone, see what's on the other end, and walk it into recovery or DFU. From there you can
+start a jailbreak or install an IPA. Linux only for now.
 
-ioskit reads the phone. It never restores, erases, rewrites firmware or downloads IPSWs, and it never
-asks for your Apple ID: Impactor's own CLI handles signing. The jailbreak backends decide what they
-support; surrealra1n can downgrade.
+ioskit only reads the phone. Nothing here restores or erases it, and it leaves the firmware and any
+IPSW alone. Your Apple ID stays with Impactor's own command line, which handles the signing. What a
+backend does once it starts is up to the backend. surrealra1n, for example, can downgrade.
 
-## Requirements
+## What you need
 
-- Linux, Python 3.10 or newer, no Python packages.
-- USB tools: `usbmuxd`, `ideviceinfo` and `ideviceenterrecovery` from libimobiledevice;
-  `irecovery` from libirecovery for DFU and recovery reports.
+- Linux and Python 3.10 or newer. No Python packages.
+- `usbmuxd`, plus `ideviceinfo` and `ideviceenterrecovery` from libimobiledevice.
+- `irecovery` from libirecovery, which is what reads a phone in DFU or recovery.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
-- For jailbreaks: `ioskit install checkra1n`, `palera1n` or `surrealra1n` sets up the one you pick.
-  `palera1n` installs the newest beta, whose rootful boot needs no fakefs.
-- Optional: `usbutils` for `lsusb`, which `detect` uses when `irecovery` is missing, and
+- For jailbreaks: `ioskit install checkra1n`, `palera1n` or `surrealra1n` sets up whichever you
+  pick. `palera1n` goes for the newest beta, since that build boots rootful without a fakefs.
+- Optional: `usbutils` for `lsusb` (`detect` uses it when `irecovery` is missing) and
   `usbliter8ctl`.
 
-The entry point stops on Python older than 3.10 with a one-line message. On Windows and macOS only
-the help and version pages work; every other command refuses to run.
+On Python older than 3.10 the entry point stops with one line of explanation. On Windows and macOS
+only `--help` and `--version` work; everything else refuses to run.
 
-## Install
+## Getting it running
 
-### 1. Clone the repository
+### 1. Clone it
 
 ```bash
 git clone https://github.com/xperia-remixes/ioskit.git
 cd ioskit
 ```
 
-Copying the folder over works too: `ioskit.py`, `ioskit/` and `LICENSE` are all needed, because the
-license has to travel with copies. A clone also brings `install-dependencies.sh`, which runs the
+Copying the folder works too, as long as `ioskit.py`, `ioskit/` and `LICENSE` come along. The
+license has to travel with copies. A clone also has `install-dependencies.sh`, which runs the
 dependency step below.
 
 ### 2. Check Python
@@ -40,8 +40,9 @@ dependency step below.
 python3 --version
 ```
 
-3.10 or newer is required. Ubuntu 22.04+, Debian 12+, Fedora 35+ and current Arch already ship it.
-On an older release, use pyenv or a backport; `apt install python3` alone will not get you there.
+You want 3.10 or newer. Ubuntu 22.04+, Debian 12+, Fedora 35+ and current Arch ship one already.
+If yours is older, pyenv or a backport is the way; `apt install python3` on its own won't get you
+there.
 
 | Distribution | Command |
 | --- | --- |
@@ -55,37 +56,37 @@ On an older release, use pyenv or a backport; `apt install python3` alone will n
 python3 ioskit.py install-dependencies
 ```
 
-It detects the distribution, prints the exact package commands, waits for you to type `install`, then
-reports which tools resolved. `./install-dependencies.sh` runs the same command.
+It works out which distribution you're on, prints the package commands, waits for you to type
+`install`, and then tells you what actually showed up. `./install-dependencies.sh` runs the same
+thing.
 
 | Distribution | Command it runs |
 | --- | --- |
-| Debian, Ubuntu, Mint | `sudo apt install -y usbmuxd libimobiledevice-utils irecovery ideviceinstaller usbutils` |
+| Debian, Ubuntu, Mint | `sudo apt-get install -y usbmuxd libimobiledevice-utils irecovery ideviceinstaller usbutils` |
 | Fedora, RHEL, Rocky | `sudo dnf install -y usbmuxd libimobiledevice-utils libirecovery-utils ideviceinstaller usbutils` |
 | Arch, Manjaro | `sudo pacman -S --needed --noconfirm usbmuxd libimobiledevice usbutils` |
 
-Arch keeps two of these in the AUR:
+Two of these live in the AUR on Arch:
 
 ```bash
 yay -S libirecovery ideviceinstaller
 ```
 
-`install-dependencies` runs `yay` or `paru` for `libirecovery` when one of them is installed, and
-prints the command when neither is. Without an AUR helper the core tools still install and the command
-exits 0 with that warning; DFU and recovery reports wait until `irecovery` is there. `ideviceinstaller`
-is optional there because `plumesign` installs apps as well.
+`install-dependencies` calls `yay` or `paru` for `libirecovery` when it finds one of them, and
+prints the command when it doesn't. Without an AUR helper the core tools still install and the
+command exits 0 with a warning; DFU and recovery reports just have to wait for `irecovery`.
+`ideviceinstaller` is optional there, since `plumesign` installs apps too.
 
 ### 4. Make the phone visible
 
-Step 3 installs `usbmuxd`, the daemon that talks to a booted iPhone over USB. Most distributions start
-it when the phone is plugged in; if not:
+Step 3 installs `usbmuxd`, the daemon that talks to a booted iPhone. Most distributions start it
+when you plug the phone in. If yours doesn't:
 
 ```bash
 sudo systemctl enable --now usbmuxd
 ```
 
-Replug the phone after installing the packages so the new udev rules apply, unlock it and tap
-**Trust**.
+Replug the phone after the packages land so the new udev rules apply, then unlock it and tap Trust.
 
 ### 5. Open it
 
@@ -93,25 +94,24 @@ Replug the phone after installing the packages so the new udev rules apply, unlo
 python3 ioskit.py --help
 ```
 
-The page is a box and lists every command. The same boxed help opens for a single command:
+The page comes in a box and lists every command. You get the same box for a single command:
 
 ```bash
 python3 ioskit.py sideload --help
 ```
 
-Running `python3 ioskit.py` with no arguments prints the main page too and exits with status 2, so a
-bare call is never a silent no-op.
+Bare `python3 ioskit.py` prints the main page too and exits 2, so it can't sit there doing nothing
+by accident.
 
-To call it as `ioskit` instead of `python3 ioskit.py`:
+If you'd rather type `ioskit` than `python3 ioskit.py`:
 
 ```bash
 sudo ln -s "$PWD/ioskit.py" /usr/local/bin/ioskit
 ioskit --help
 ```
 
-The launcher resolves the symlink, so the package is still found after linking. That step is optional:
-since the rest of this README writes `ioskit`, use `python3 ioskit.py` with the same arguments if you
-skip it.
+The launcher follows the symlink, so the package is still found. This step is optional; the rest of
+the README writes `ioskit`, and `python3 ioskit.py` takes the same arguments if you skip it.
 
 ### 6. Check the phone
 
@@ -119,91 +119,90 @@ skip it.
 python3 ioskit.py device
 ```
 
-You should see the model, iOS version, chip, ECID and pairing state. If it says no tools, step 3 did
-not finish; if it sees the tools but no phone, `python3 ioskit.py diagnose` names which host check is
-missing, and step 4 is the place to look. A phone that only shows a black screen or the
-connect-to-computer graphic is already readable without unlocking: `ioskit detect` names that mode, and
-`ioskit guide dfu` starts from there.
+You should get the model, iOS version, chip, ECID and pairing state. If it says the USB tools
+aren't installed, step 3 didn't finish. Tools but no phone means `python3 ioskit.py diagnose` can
+name the missing host check; step 4 is usually where to look. A phone sitting on a black screen or
+the connect-to-computer graphic is readable without unlocking: `ioskit detect` names the mode, and
+`ioskit guide dfu` picks it up from there.
 
-### 7. Impactor CLI for signing
+### 7. Impactor for signing
 
-Grab `plumesign-linux-x86_64` or `plumesign-linux-aarch64` (match your machine) from
+Grab `plumesign-linux-x86_64` or `plumesign-linux-aarch64` (whichever matches your machine) from
 [github.com/claration/Impactor/releases](https://github.com/claration/Impactor/releases), rename it
-to `plumesign`, make it executable with `chmod +x plumesign`, put it on your `PATH`, and sign in once:
+to `plumesign`, run `chmod +x plumesign`, put it on your `PATH`, and sign in once:
 
 ```bash
 plumesign account login
 ```
 
-That asks for your Apple ID, password and 2FA in the terminal and saves the account. ioskit never sees
-the password; it only launches `plumesign`.
+It asks for your Apple ID, password and 2FA code in the terminal and saves the account. ioskit never
+sees the password; it only runs `plumesign`.
 
-The desktop app is on Flathub instead:
+The desktop app is on Flathub if you prefer that:
 
 ```bash
 flatpak install flathub dev.khcrysalis.PlumeImpactor
 ```
 
-### 8. Optional: checkra1n
+### 8. checkra1n, if you want it
 
-`checkra1n` comes from the AUR (`checkra1n-cli`). Install it through ioskit, then run it:
+`checkra1n` lives in the AUR as `checkra1n-cli`. Let ioskit install it, then run it:
 
 ```bash
 python3 ioskit.py install checkra1n
 sudo python3 ioskit.py run checkra1n
 ```
 
-It asks for confirmation. Install it as your user, not root. `checkra1n` supports iOS 14.8.1 or
-older; on iOS 15 or newer use `palera1n`.
+It asks before doing anything. Install it as your user, not root. checkra1n handles iOS 14.8.1 and
+older; from iOS 15 on you want palera1n.
 
-## Command list
+## Commands
 
-The table uses `ioskit` for readability. If you skipped the symlink in step 5, run
-`python3 ioskit.py` followed by the same arguments.
+The table says `ioskit` for readability. If you skipped the symlink in step 5, put
+`python3 ioskit.py` in front of the same arguments.
 
 | Command | Aliases | What it does |
 | --- | --- | --- |
-| `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package commands, asks first, then reports what resolved. |
-| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (official script, beta) or `surrealra1n` (clone). |
-| `ioskit launch [backend]` | | Lists the backends with their state, installs a missing one after a confirmation, then launches it. Without a backend it asks which one. |
-| `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, ECID, route and pairing. `--udid` limits the report to one booted phone. |
-| `ioskit detect [--watch] [--seconds N]` | `detector` | Reads the boot mode over USB, naming `irecovery` or `lsusb`; `--watch` prints every change for `--seconds` (30). |
-| `ioskit diagnose` | | Checks `lsusb`, usbmuxd, udev, the detector and the tool paths, then names what to fix. |
-| `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone when several are connected. |
-| `ioskit compatibility` | | Prints which exploit routes exist for each chip family. |
-| `ioskit guide [dfu\|recovery] [--udid UDID]` | `dfu-guide` | Prints boot-mode steps; `dfu` switches the phone to recovery and runs the timer. |
-| `ioskit usbliter8` | | Prints the RP2350 requirement and whether `usbliter8ctl` is installed. |
-| `ioskit run <backend>` | | Launches `checkra1n`, `palera1n` or `surrealra1n` without the menu. |
+| `ioskit install-dependencies` | `install_dependencies` | Works out your distribution, prints the package commands, asks, then reports what's there. |
+| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (its own script, beta) or `surrealra1n` (a clone). |
+| `ioskit launch [backend]` | | Lists the backends and their state, installs a missing one if you say yes, then starts it. No backend means it asks. |
+| `ioskit device [--udid UDID]` | | Shows connected phones: mode, chip, ECID, route and pairing. `--udid` narrows it to one booted phone. |
+| `ioskit detect [--watch] [--seconds N]` | `detector` | Reads the boot mode over USB and names `irecovery` or `lsusb`; `--watch` prints each change for `--seconds` (30 by default). |
+| `ioskit diagnose` | | Walks the USB stack (`lsusb`, usbmuxd, udev, the detector, tool paths) and says what to fix. |
+| `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone out of several. |
+| `ioskit compatibility` | | Shows which exploit route each chip family gets. |
+| `ioskit guide [dfu\|recovery] [--udid UDID]` | `dfu-guide` | Prints boot-mode steps; `dfu` also moves the phone to recovery and runs the timer. |
+| `ioskit usbliter8` | | Explains the RP2350 requirement and says whether `usbliter8ctl` is installed. |
+| `ioskit run <backend>` | | Starts `checkra1n`, `palera1n` or `surrealra1n` without the menu. |
 | `ioskit --install-checkra1n` | | Same as `ioskit install checkra1n`. |
 | `ioskit --install-palera1n` | | Same as `ioskit install palera1n`. |
 | `ioskit --install-surrealra1n` | | Same as `ioskit install surrealra1n`. |
 | `ioskit --launch-checkra1n` | | Same as `ioskit launch checkra1n`. |
 | `ioskit --launch-palera1n` | | Same as `ioskit launch palera1n`. |
 | `ioskit --launch-surrealra1n` | | Same as `ioskit launch surrealra1n`. |
-| `ioskit --help` | `-h` | The boxed command list. Also works on a command, for example `ioskit device --help`. |
+| `ioskit --help` | `-h` | The boxed command list. Works on a command too, e.g. `ioskit device --help`. |
 | `ioskit --version` | `-v` | Prints the version. |
 
-Every command accepts `-h` or `--help`. Aliases are interchangeable with their command names:
-`install_dependencies`, `sideloading`, `dfu-guide` and `detector`.
+Every command takes `-h` or `--help`. Aliases work anywhere the command name does:
+`install_dependencies`, `sideloading`, `dfu-guide`, `detector`.
 
 ### The DFU timer
 
-`ioskit guide dfu` is the live helper. It reboots the phone but never erases it.
+`ioskit guide dfu` is the live one. It reboots the phone, and that's all. Nothing gets erased.
 
 1. With the phone booted, it asks iOS to reboot into recovery over usbmuxd
-   (`ideviceenterrecovery`). No buttons are needed, but the phone must be unlocked, trusted once, and
-   `usbmuxd` must be running. It pairs the phone first when it has to.
-2. The detector watches USB until recovery shows up, checks that its ECID and product match the
-   phone it switched, and prints what it sees, for example
-   `ok detector: Recovery (iBoot) over irecovery`.
-3. It prints `Press Enter when ready for DFU` and waits for you.
-4. After Enter it counts `(4) (3) (2) (1)` while you hold the two buttons, and sends the recovery
-   reset after two seconds.
-5. It prints `now release the side button but keep holding the volume down button` and counts
-   `(10) ... (1)`.
-6. The detector reads USB again and reports `DFU (iBSS)`, or says which check to rerun.
+   (`ideviceenterrecovery`). No buttons; just unlock the phone, trust it once, and keep usbmuxd
+   running. It pairs the phone first if it has to.
+2. The detector watches USB until recovery appears, checks the ECID and product against the phone it
+   switched, and prints what it sees, e.g. `ok   detector: Recovery (iBoot) over irecovery`.
+3. You get `Press Enter when ready for DFU`, and it waits.
+4. Enter starts `(4) (3) (2) (1)` while you hold both buttons; two seconds in it sends the recovery
+   reset.
+5. Then `now release the side button but keep holding the volume down button`, and `(10) ... (1)`.
+6. The detector looks at USB again and reports `DFU (iBSS)`. If it doesn't, it says the countdown
+   started too late and points at `detect --watch`.
 
-The buttons depend on the phone:
+Which buttons to hold depends on the phone:
 
 | Phone | Hold for 4 seconds | Release | Keep for 10 seconds |
 | --- | --- | --- | --- |
@@ -211,66 +210,66 @@ The buttons depend on the phone:
 | iPhone 7 / 7 Plus | Volume Down + Side | Side | Volume Down |
 | iPhone 6s and earlier | Home + Power (or Top) | Power (or Top) | Home |
 
-ioskit picks the set from the chip and product it reads; when the chip is unknown it asks. In a pipe it
-prints the steps without a timer. `--udid` picks one of several booted phones; a phone already in
-recovery or DFU reports no UDID, so leave `--udid` off or disconnect the others then.
+ioskit picks the set from the chip and product it reads, and asks when the chip is unknown. In a
+pipe you get the printed steps, without the timer. `--udid` is for when several phones are booted; a
+phone already in recovery or DFU reports no UDID, so leave `--udid` off, or unplug the others first.
 
-`ioskit detect` reads the mode once and names the source (`irecovery` for recovery and DFU, `lsusb` when
-that is missing, and `usbmuxd` for a booted phone).
-`ioskit detect --watch --seconds 60` polls and prints every change, so you can plug the phone in,
-enter recovery by hand and prove that DFU works before starting a backend.
+`ioskit detect` reads the mode once and says where it came from (`irecovery` for recovery and DFU,
+`lsusb` if that's missing, `usbmuxd` for a booted phone). `ioskit detect --watch --seconds 60` polls
+and prints every change, which is handy for plugging the phone in, entering recovery by hand, and
+proving DFU works before you start a backend.
 
-### Launching a backend
+### Starting a backend
 
-`ioskit launch` lists the backends, marks what is installed, and starts the one you pick; a missing
-backend is installed first, with its own confirmation. A booted phone is offered the DFU timer before
-`palera1n` starts. `ioskit run <backend>` skips the menu, and `--launch-checkra1n`,
-`--launch-palera1n` and `--launch-surrealra1n` do the same in one word.
-
+`ioskit launch` lists the backends, notes which are installed, and starts the one you pick. A
+missing backend gets installed first, with its own confirmation. If the phone is booted, it offers
+the DFU timer before palera1n starts. `ioskit run <backend>` skips the menu, and
+`--launch-checkra1n`, `--launch-palera1n` and `--launch-surrealra1n` do the same in one word.
 
 ### Exit status
 
 | Status | Meaning |
 | --- | --- |
-| `0` | The command finished. |
-| `1` | Nothing was changed: no device was there to report, a confirmation was declined, or the phone never reached DFU. |
-| `2` | The command could not run or finish: usage error, unsupported platform, missing tool, bad IPA, or a backend failure. |
+| `0` | It finished. |
+| `1` | Nothing changed: no phone to report, you said no, or the phone never reached DFU. |
+| `2` | It couldn't run or finish: a usage error, the wrong platform, a missing tool, a bad IPA, or a backend failure. |
 
 ## Sideloading
 
-The IPA has to be signed for your phone. Three ways to get there.
+The IPA needs to be signed for your phone. There are three ways in.
 
-**Already signed**: hand it to `ideviceinstaller`:
+**Already signed**: hand it to `ideviceinstaller`.
 
 ```bash
 python3 ioskit.py sideload MyApp.ipa
 ```
 
-Without `ideviceinstaller` (common on Arch), the same command falls back to Impactor's CLI:
+Without `ideviceinstaller` (common on Arch) the same command falls back to Impactor's CLI:
 
 ```bash
 plumesign device -i MyApp.ipa -u <udid>
 ```
 
-**Sign with Impactor's CLI**: log in once, then let `--sign` do the rest:
+**Sign with Impactor's CLI**: log in once, then let `--sign` handle the rest.
 
 ```bash
 plumesign account login
 python3 ioskit.py sideload MyApp.ipa --sign
 ```
 
-That runs `plumesign sign -p MyApp.ipa --apple-id --register-and-install --udid <udid>`, which signs,
-registers the phone and installs in one pass. `plumesign` asks for the password and 2FA code itself.
-If `account list` shows no selected account, ioskit starts `plumesign account login` before signing.
+That runs `plumesign sign -p MyApp.ipa --apple-id --register-and-install --udid <udid>`, which
+signs, registers and installs in one go. `plumesign` asks for the password and 2FA code itself. If
+`account list` shows nothing selected, ioskit runs `plumesign account login` before signing.
 
-**Sign with the Impactor app**: open Impactor, sign and export the IPA, then install the signed file
-with `ioskit sideload`. Free Apple IDs sign for 7 days and 3 apps; a paid account signs for a year.
+**Sign with the Impactor app**: open Impactor, sign and export the IPA, then install the signed
+file with `ioskit sideload`. Free Apple IDs sign for 7 days and 3 apps; a paid account signs for a
+year.
 
-ioskit checks the file first (a zip with `Payload/*.app/`), pairs the phone if needed, and handles both
-`ideviceinstaller` versions: `install PATH` on 1.2.0 and newer, `-i` on older releases. Add `--udid`
-when more than one phone is plugged in.
+ioskit checks the file first (a zip with `Payload/*.app/`), pairs the phone if it needs to, and
+handles both `ideviceinstaller` generations: `install PATH` on 1.2.0 and newer, `-i` on older ones.
+Add `--udid` when more than one phone is plugged in.
 
-## Device output
+## What `device` prints
 
 A booted iPhone:
 
@@ -284,7 +283,7 @@ device
   board    D22AP
   chip     A12 (0x8020)
   ecid     1234567890 (0x499602D2)
-  route    usbliter8 family: needs an RP2350 board
+  route    usbliter8: needs an RP2350 board wired to the phone
   pairing  paired
 ```
 
@@ -294,17 +293,19 @@ A phone in DFU:
 device
   mode     DFU (iBSS)
   chip     A11 (0x8015)
-  route    checkm8: checkra1n (iOS 14.8.1 max), palera1n (A8-A11); surrealra1n downgrades
+  route    checkm8: checkra1n up to iOS 14.8.1, palera1n for A8-A11; surrealra1n can downgrade
   model    iPhone10,3
   ecid     0x1A2B3C4D5E6F7080
 ```
 
-The detector reads recovery and DFU without unlocking the phone, over `irecovery` or, when that is
-missing, over `lsusb` (`05ac:1227` is DFU, `05ac:1281` is recovery). `ioskit detect` prints that
-mode and its source, so a phone that `device` cannot read can still be identified.
+Recovery and DFU are read without unlocking, through `irecovery`, or through `lsusb` when
+`irecovery` is missing (`05ac:1227` is DFU, `05ac:1281` is recovery). `ioskit detect` prints the
+mode and its source, so a phone `device` can't read can still be identified.
 
-When nothing is connected, `device` names the likely cause instead of guessing: tool missing, phone
-locked, cable, usbmuxd, or udev rules, then points at `ioskit launch`.
+When nothing is plugged in, `device` names the likeliest cause rather than guessing: a missing
+tool, a locked phone, the cable, usbmuxd, udev rules. The last lines say what to run:
+`install-dependencies` when a tool is missing, `diagnose` when USB is silent, and `launch` once the
+phone shows up.
 
 ## Chips and routes
 
@@ -312,87 +313,89 @@ locked, cable, usbmuxd, or udev rules, then points at `ioskit launch`.
 | --- | --- | --- |
 | checkm8 | A7 - A11 | checkra1n up to iOS 14.8.1; palera1n adds A8-A11; surrealra1n downgrades. |
 | usbliter8 | A12, A13 | Needs an RP2350 board wired to the phone. |
-| none | S5L8720/8900/8920, A4 - A6X, A12X/A12Z, A14 and newer | Identified and reported, no route here. |
+| none | S5L8720/8900/8920/8922, A4 - A6X, A12X/A12Z, A14 and newer | Recognised and reported, no route here. |
 
-A CPID tells you the chip family, not the exact model, and the route does not promise that a given iOS
-build is supported. Check the backend you actually run.
+A CPID tells you the chip family, not the exact model, and a route doesn't promise that a given
+iOS build works. Check the backend you're actually going to run.
 
-## Troubleshooting
+## When something's wrong
 
-- **`device` says no USB tools**: run `python3 ioskit.py install-dependencies`.
-- **Tools installed but no phone**: unlock it, tap Trust, use a data cable in a direct port, and check
-  `systemctl status usbmuxd`. Then run `ioskit detect --watch` while you replug it and enter recovery
-  by hand, to see whether USB notices the phone at all.
-- **`device` fails while the phone shows the recovery graphic or a black screen**: the detector reads
-  recovery and DFU without unlocking. `ioskit detect` names what USB sees; if `lsusb` sees `05ac:1227`
-  or `05ac:1281` but the row says no phone, `irecovery` is missing, so run
-  `ioskit install-dependencies`. Then `ioskit guide dfu` starts from that mode.
-- **Arch cannot find `ideviceinstaller`**: it is in the AUR (`yay -S ideviceinstaller`), or let
+- **`device` says the USB tools aren't installed**: run
+  `python3 ioskit.py install-dependencies`.
+- **Tools are there but no phone**: unlock it, tap Trust, use a data cable in a direct port, and
+  check `systemctl status usbmuxd`. Then run `ioskit detect --watch` while you replug the phone and
+  enter recovery by hand. If USB never notices it at all, that's your answer.
+- **`device` fails while the phone shows the recovery graphic or a black screen**: the detector
+  reads both without unlocking. `ioskit detect` says what USB sees. If `lsusb` shows `05ac:1227` or
+  `05ac:1281` but the row says no phone, `irecovery` is missing; run
+  `ioskit install-dependencies`. `ioskit guide dfu` can start from that mode.
+- **`ideviceinstaller` is missing on Arch**: it's in the AUR (`yay -S ideviceinstaller`), or let
   `sideload` fall back to `plumesign`.
-- **Arch: `irecovery` is missing**: `libirecovery` is in the AUR (`yay -S libirecovery`); the rest of
-  the tools come from `pacman`.
-- **`plumesign` says no account**: run `plumesign account login`, then
-  `plumesign account list` to confirm it is selected.
-- **`plumesign` fails during signing**: read its own message; a wrong password, a missing 2FA code and
-  a free-account limit all surface there.
-- **Several phones connected**: list them with `ioskit device`, then pass `--udid` to `device`,
+- **`irecovery` is missing on Arch**: `libirecovery` is in the AUR (`yay -S libirecovery`); the rest
+  comes from `pacman`.
+- **`plumesign` says there's no account**: run `plumesign account login`, then
+  `plumesign account list` to confirm it's selected.
+- **`plumesign` fails while signing**: read what it says. A wrong password, a missing 2FA code and
+  a free-account limit all show up right there.
+- **Several phones are connected**: list them with `ioskit device`, then pass `--udid` to `device`,
   `guide dfu` or `sideload`.
-- **`run checkra1n` does nothing**: it needs root and a checkra1n build. Install the AUR
-  package with `python3 ioskit.py install checkra1n`, then run it with `sudo`. It supports
-  iOS 14.8.1 or older; on iOS 15+ use `palera1n`.
-- **`launch` says a backend is not installed**: it installs it first; decline and it prints the
-  `ioskit install <backend>` command instead.
-- **`launch palera1n` stops on a booted phone**: it needs DFU first. Answer yes to its guide
-  prompt, or run `ioskit guide dfu` first; a pipe exits 2 and asks for exactly that.
-- **`guide dfu` stays in recovery**: install `irecovery`, or enter recovery by hand and run the guide
-  again. `ioskit detect --watch` shows when DFU arrives.
-- **`guide dfu` says a different phone switched to recovery**: another iPhone booted instead;
-  disconnect it, then run the guide again on the one you want.
-- **`ioskit` not found after linking**: use the absolute path in the symlink, or re-run the `ln -s`
+- **`run checkra1n` does nothing**: checkra1n needs root and a real build. Install the AUR package
+  with `python3 ioskit.py install checkra1n`, then run it with `sudo`. It handles iOS 14.8.1 and
+  older; from iOS 15 on, use `palera1n`.
+- **`launch` says a backend isn't installed**: it offered to install it; if you said no, it prints
+  the `ioskit install <backend>` command instead.
+- **`launch palera1n` stops on a booted phone**: it needs DFU first. Say yes to its guide prompt,
+  or run `ioskit guide dfu` first. In a pipe it exits 2 and prints the `guide dfu` command.
+- **`guide dfu` stays in recovery**: install `irecovery`, or enter recovery by hand and run the
+  guide again. `ioskit detect --watch` shows the moment DFU arrives.
+- **`guide dfu` says a different phone switched to recovery**: another iPhone booted instead.
+  Unplug it, then run the guide again on the one you want.
+- **`ioskit` isn't found after linking**: use an absolute path in the symlink, or re-run the `ln -s`
   command from the repository folder.
-- **The phone is not recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees
-  vendor `05ac`, whether usbmuxd is running, the tool paths, the detector mode, and any normal device.
-  A charge-only cable, a hub, a locked phone and missing udev rules are the usual causes. Replug
-  after installing, unlock and tap Trust, and run `sudo systemctl enable --now usbmuxd`.
-- **ECID is missing**: unlock and tap Trust, then check `ideviceinfo -k UniqueChipID`. `device` and
+- **The phone isn't recognized**: run `python3 ioskit.py diagnose`. It reports whether `lsusb` sees
+  vendor `05ac`, whether usbmuxd is running, the tool paths, the detector mode and any normal
+  device. Charge-only cables, hubs, a locked phone and missing udev rules are the usual suspects.
+  Replug, unlock, tap Trust, and run `sudo systemctl enable --now usbmuxd`.
+- **ECID is missing**: unlock, tap Trust, then check `ideviceinfo -k UniqueChipID`. `device` and
   `diagnose` read that key in normal mode.
-- **`palera1n` is not installed**: run `python3 ioskit.py install palera1n`. `checkra1n` comes from
-  the AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
-- **`install palera1n` picks the beta**: the installer would ask for the beta or the 2.x release;
-  ioskit answers with the newest tag, so a newer beta wins over the release, and that build boots
+- **`palera1n` isn't installed**: run `python3 ioskit.py install palera1n`. `checkra1n` is in the
+  AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
+- **`install palera1n` picks the beta**: the installer would ask beta or 2.x release; ioskit
+  answers with the newest tag, so a newer beta wins over the release, and that build can boot
   rootful without a fakefs. If that question ever changes, `install` stops instead of guessing. The
-  PATH question still waits for you, and the installer then leaves a login shell open. `ioskit run
-  palera1n` passes `-l`, which boots rootless, so run `palera1n` in that shell for the rootful boot.
-- **`palera1n` cannot find the phone**: stop the service and run usbmuxd in the foreground with
+  PATH question still waits for you, and the installer leaves a login shell open at the end.
+  `ioskit run palera1n` passes `-l`, which boots rootless, so run `palera1n` in that shell when you
+  want the rootful boot.
+- **`palera1n` can't find the phone**: stop the service and run usbmuxd in the foreground:
   `sudo systemctl stop usbmuxd`, then `sudo usbmuxd -f -p` in another terminal.
-- **`palera1n` stops on an iPhone 8**: disable the passcode; A11 needs it off, and after an iOS 16
-  restore it must never have been set.
-- **`guide dfu` cannot switch to recovery**: install `ideviceenterrecovery` with
+- **`palera1n` stops on an iPhone 8**: turn the passcode off. A11 needs it off, and after an iOS 16
+  restore it must never have been set in the first place.
+- **`guide dfu` can't switch to recovery**: install `ideviceenterrecovery` with
   `install-dependencies`, or enter recovery by hand and run the guide again.
 
 ## Layout
 
-| File | Purpose |
+| File | What's in it |
 | --- | --- |
 | `ioskit.py` | Entry point. |
 | `ioskit/cli.py` | Argument parsing and the boxed help. |
-| `ioskit/engine.py` | Request routing, device reports and guides. |
-| `ioskit/usb.py` | Device enumeration, modes, pairing, usbmuxd. |
-| `ioskit/dfu.py` | Boot-mode detector, recovery switch and the timed DFU walkthrough. |
+| `ioskit/engine.py` | Request routing, device reports, guides. |
+| `ioskit/usb.py` | Enumeration, modes, pairing, usbmuxd. |
+| `ioskit/dfu.py` | Boot-mode detector, recovery switch, timed DFU walkthrough. |
 | `ioskit/programs.py` | Tool discovery, captured runs, interactive launches. |
 | `ioskit/installer.py` | Distribution detection and package installs. |
 | `ioskit/jailbreaks.py` | checkra1n, palera1n and surrealra1n install and launch. |
 | `ioskit/sideload.py` | IPA checks, Impactor signing, `ideviceinstaller`. |
-| `ioskit/chips.py` | CPIDs, chip families and routes. |
-| `ioskit/ui.py` | Colors, aligned output, countdowns and boxes. |
+| `ioskit/chips.py` | CPIDs, chip families, routes. |
+| `ioskit/ui.py` | Colors, aligned output, countdowns, boxes. |
 | `install-dependencies.sh` | Shortcut for the install command. |
-| `LICENSE` | MIT license text. |
+| `LICENSE` | MIT. |
 
 ## License
 
 MIT, see [LICENSE](LICENSE). It fits because ioskit runs the tools it needs as separate programs
-instead of linking against them; Apache-2.0 adds a patent grant and GPL-3.0 keeps derivatives open if
-you would rather have one of those.
+instead of linking against them. Apache-2.0 adds a patent grant, and GPL-3.0 keeps derivatives open,
+if you'd rather have one of those.
 
-ioskit launches other programs: libimobiledevice and libirecovery, checkra1n, Impactor's `plumesign`,
-and the other tools it asks you to install. Each keeps its own license.
+ioskit runs other programs: libimobiledevice and libirecovery, checkra1n, Impactor's `plumesign`,
+and whatever else it asks you to install. Each keeps its own license.

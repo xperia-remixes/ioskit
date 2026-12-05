@@ -8,17 +8,17 @@ from .jailbreaks import NAMES
 from .ui import CYAN, Console, launcher, width
 
 COMMANDS = (
-    ("install-dependencies", "install-dependencies", ("install_dependencies",), "", "install the USB tools"),
+    ("install-dependencies", "install-dependencies", ("install_dependencies",), "", "install the USB tools (asks first)"),
     ("install", "install", (), "<backend>", "install a jailbreak backend"),
-    ("launch", "launch", (), "[backend]", "pick and launch a backend"),
-    ("device", "device", (), "", "list devices, modes, chips and pairing"),
-    ("detect", "detect", ("detector",), "", "read or watch recovery and DFU"),
-    ("diagnose", "diagnose", (), "", "check USB, usbmuxd and udev"),
-    ("sideload", "sideload", ("sideloading",), "<ipa>", "install an IPA on the connected phone"),
-    ("compatibility", "compatibility", (), "", "routes by chip family"),
-    ("guide", "guide", ("dfu-guide",), "[dfu|recovery]", "step-by-step boot modes"),
-    ("usbliter8", "usbliter8", (), "", "RP2350 backend status"),
-    ("run", "run", (), "<backend>", "launch an installed backend"),
+    ("launch", "launch", (), "[backend]", "pick a backend and start it"),
+    ("device", "device", (), "", "list the phone: chip, ECID, pairing"),
+    ("detect", "detect", ("detector",), "", "read the boot mode, or watch it"),
+    ("diagnose", "diagnose", (), "", "find out why the phone isn't seen"),
+    ("sideload", "sideload", ("sideloading",), "<ipa>", "put an IPA on a booted phone"),
+    ("compatibility", "compatibility", (), "", "what each chip family can use"),
+    ("guide", "guide", ("dfu-guide",), "[dfu|recovery]", "boot-mode steps, with a DFU timer"),
+    ("usbliter8", "usbliter8", (), "", "what the RP2350 route needs"),
+    ("run", "run", (), "<backend>", "start an installed backend"),
 )
 
 EXAMPLES = (
@@ -57,7 +57,7 @@ class Help(argparse.Action):
 
 def help_page(console):
     lines = [
-        "identify an iPhone over USB, watch its modes and launch a backend",
+        "find an iPhone on USB, follow its boot mode, start a jailbreak",
         "",
         f"usage: {launcher()} <command> [options]",
         "",
@@ -70,7 +70,7 @@ def help_page(console):
         "",
         "options",
         "  -h, --help              this page",
-        "  -v, --version           version",
+        "  -v, --version           the version",
     ]
     flags = [(f"--install-{name}", f"install {name}") for name in NAMES]
     flags += [(f"--launch-{name}", f"launch {name}") for name in NAMES]
@@ -119,7 +119,7 @@ def build(console):
     parsers["install"].add_argument(
         "backend", choices=NAMES, metavar="backend", help="backend to install"
     )
-    parsers["device"].add_argument("--udid", help="only this device")
+    parsers["device"].add_argument("--udid", help="only this phone")
     parsers["detect"].add_argument(
         "--watch",
         action="store_true",
@@ -138,9 +138,9 @@ def build(console):
         choices=("dfu", "recovery"),
         help="show one mode only",
     )
-    parsers["guide"].add_argument("--udid", help="switch this device")
+    parsers["guide"].add_argument("--udid", help="switch this phone")
     parsers["sideload"].add_argument("ipa", help="path to the .ipa file")
-    parsers["sideload"].add_argument("--udid", help="install on this device")
+    parsers["sideload"].add_argument("--udid", help="install on this phone")
     parsers["sideload"].add_argument(
         "--sign",
         action="store_true",

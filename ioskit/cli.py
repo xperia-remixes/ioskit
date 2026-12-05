@@ -14,7 +14,7 @@ COMMANDS = (
     ("device", "device", (), "", "list the phone: chip, ECID, pairing"),
     ("detect", "detect", ("detector",), "", "read the boot mode, or watch it"),
     ("diagnose", "diagnose", (), "", "find out why the phone isn't seen"),
-    ("sideload", "sideload", ("sideloading",), "<ipa>", "put an IPA on a booted phone"),
+    ("sideload", "sideload", ("sideloading",), "<ipa>", "install an IPA, signing unsigned ones"),
     ("compatibility", "compatibility", (), "", "what each chip family can use"),
     ("guide", "guide", ("dfu-guide",), "[dfu|recovery]", "boot-mode steps, with a DFU timer"),
     ("usbliter8", "usbliter8", (), "", "what the RP2350 route needs"),

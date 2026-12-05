@@ -45,6 +45,28 @@ class Programs:
             return Output(124, "", f"{argv[0]} timed out after {timeout}s")
         return Output(result.returncode, result.stdout or "", result.stderr or "")
 
+    def watched(self, argv, cwd=None):
+        """Run argv, show its output live, and return the exit code and the text."""
+        try:
+            process = subprocess.Popen(
+                argv,
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+        except OSError as exc:
+            print(f"could not run {argv[0]}: {exc}", file=sys.stderr)
+            return 127, str(exc)
+        lines = []
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            lines.append(line)
+        return process.wait(), "".join(lines)
+
     def stream(self, argv, cwd=None):
         try:
             return subprocess.call(argv, cwd=cwd)

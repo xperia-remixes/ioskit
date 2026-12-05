@@ -138,6 +138,10 @@ plumesign account login
 It asks for your Apple ID, password and 2FA code in the terminal and saves the account. ioskit never
 sees the password; it only runs `plumesign`.
 
+Dopamine and LiveContainer ship without an Apple ID signature, so iOS refuses them. With
+`plumesign` on your `PATH`, `ioskit sideload` offers to sign them with your Apple ID and installs
+the signed app; without it, it stops and says what to install.
+
 The desktop app is on Flathub if you prefer that:
 
 ```bash
@@ -175,7 +179,7 @@ The table says `ioskit` for readability. If you skipped the symlink in step 5, p
 | `ioskit device [--udid UDID]` | | Shows connected phones: mode, chip, ECID, route and pairing. `--udid` narrows it to one booted phone. |
 | `ioskit detect [--watch] [--seconds N]` | `detector` | Reads the boot mode over USB and names `irecovery` or `lsusb`; `--watch` prints each change for `--seconds` (30 by default). |
 | `ioskit diagnose` | | Walks the USB stack (`lsusb`, usbmuxd, udev, the detector, tool paths) and says what to fix. |
-| `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA. `--sign` signs and installs through Impactor; `--udid` picks the phone out of several. |
+| `ioskit sideload <ipa> [--udid UDID] [--sign]` | `sideloading` | Installs an IPA, signing an unsigned one through Impactor first (`--sign` forces it); `--udid` picks the phone out of several. |
 | `ioskit compatibility` | | Shows which exploit route each chip family gets. |
 | `ioskit guide [dfu\|recovery] [--udid UDID]` | `dfu-guide` | Prints boot-mode steps; `dfu` also moves the phone to recovery and runs the timer. |
 | `ioskit usbliter8` | | Explains the RP2350 requirement and says whether `usbliter8ctl` is installed. |
@@ -242,9 +246,17 @@ the DFU timer before palera1n starts. `ioskit run <backend>` skips the menu, and
 
 ## Sideloading
 
-The IPA needs to be signed for your phone. There are three ways in.
+An IPA needs a signature iOS accepts. An app with no Apple ID signature won't install: the phone
+answers `ApplicationVerificationFailed`, `0xe800801c` when it finds no signature it can verify and
+`0xe8008017` when the signature no longer matches the files. The Dopamine and LiveContainer
+releases are like that: they carry an ad-hoc signature, not yours.
 
-**Already signed**: hand it to `ideviceinstaller`.
+ioskit reads `Payload/*.app/embedded.mobileprovision` and `Payload/*.app/SC_Info/*.sinf` from the
+archive and picks the route.
+
+**Signed with an Apple ID** (`embedded.mobileprovision`, from Impactor, Sideloadly or AltStore):
+hand it to `ideviceinstaller`. If the phone still refuses it (an expired or borrowed profile),
+sign it again with `--sign`.
 
 ```bash
 python3 ioskit.py sideload MyApp.ipa
@@ -256,7 +268,14 @@ Without `ideviceinstaller` (common on Arch) the same command falls back to Impac
 plumesign device -i MyApp.ipa -u <udid>
 ```
 
-**Sign with Impactor's CLI**: log in once, then let `--sign` handle the rest.
+**An App Store IPA** (`SC_Info`): the same install; when it first opens, the app asks for the
+Apple ID that bought it.
+
+**Unsigned** (no `embedded.mobileprovision`, no `SC_Info`): with `plumesign` on your `PATH`,
+ioskit offers to sign and install in one go; without it, it stops and says how to sign.
+
+**Sign with Impactor's CLI**: log in once, then `--sign` signs and installs, even when another
+developer's profile signed the IPA.
 
 ```bash
 plumesign account login
@@ -273,7 +292,8 @@ year.
 
 ioskit checks the file first (a zip with `Payload/*.app/`), pairs the phone if it needs to, and
 handles both `ideviceinstaller` generations: `install PATH` on 1.2.0 and newer, `-i` on older ones.
-Add `--udid` when more than one phone is plugged in.
+Add `--udid` when more than one phone is plugged in. When the phone still refuses a signed app,
+ioskit reads `ApplicationVerificationFailed` from its answer and names the signature error.
 
 ## What `device` prints
 

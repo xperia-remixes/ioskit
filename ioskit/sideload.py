@@ -6,18 +6,43 @@ from .ui import launcher
 from .usb import lookup
 
 
-def check_ipa(path):
+def inspect_ipa(path):
+    """Return (problem, signature) for an .ipa; the signature is None without one."""
     if not path.is_file():
-        return "doesn't exist"
+        return "doesn't exist", None
     if path.suffix.lower() != ".ipa":
-        return "isn't an .ipa"
+        return "isn't an .ipa", None
     try:
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
     except zipfile.BadZipFile:
-        return "isn't a valid zip"
+        return "isn't a valid zip", None
     if not any(name.startswith("Payload/") and ".app/" in name for name in names):
-        return "has no Payload/*.app inside"
+        return "has no Payload/*.app inside", None
+    return None, signature(names)
+
+
+def signature(names):
+    """Return "store", "developer" or None for an .ipa's file names."""
+    app = next(
+        (
+            name.split("/")[1]
+            for name in names
+            if name.startswith("Payload/")
+            and name.count("/") >= 2
+            and name.split("/")[1].endswith(".app")
+        ),
+        None,
+    )
+    if app is None:
+        return None
+    root = f"Payload/{app}"
+    if any(
+        name.startswith(f"{root}/SC_Info/") and name.endswith(".sinf") for name in names
+    ):
+        return "store"
+    if f"{root}/embedded.mobileprovision" in names:
+        return "developer"
     return None
 
 
@@ -29,9 +54,21 @@ class Sideloader:
 
     def run(self, ipa, udid=None, sign=False):
         path = Path(ipa).expanduser()
-        problem = check_ipa(path)
+        problem, kind = inspect_ipa(path)
         if problem:
             self.console.fail(f"{path}: {problem}")
+            return 2
+
+        executable = self.programs.find("plumesign")
+        if kind is None:
+            self.console.warn(f"{path.name} isn't signed with an Apple ID")
+            self.console.say("iOS refuses unsigned apps (ApplicationVerificationFailed)")
+            if not sign and not executable:
+                return self.unsigned(path)
+
+        if sign and kind == "store":
+            self.console.fail("a re-signed App Store app won't launch; FairPlay stays on it")
+            self.console.say("install it with the Apple ID that bought it, without --sign")
             return 2
 
         devices = self.usb.normal_devices()
@@ -51,25 +88,9 @@ class Sideloader:
         if device is None:
             return 2
 
-        if sign:
-            return self.sign(path, device)
-
-        command = self.command(path, device.udid)
-        if command is None:
-            return 2
-
-        self.pair(device.udid)
-        self.console.say(f"install {path.name} on {self.label(device)}")
-        if not self.console.confirm("install"):
-            return 1
-
-        self.console.blank()
-        code = self.programs.stream(command)
-        if code != 0:
-            self.console.fail(f"installer exited with {code}")
-            return 2
-        self.console.ok(f"installed {path.name}")
-        return 0
+        if kind is None or sign:
+            return self.sign(path, device, executable)
+        return self.install(path, device, kind)
 
     def pick(self, devices, udid):
         if udid:
@@ -131,30 +152,77 @@ class Sideloader:
         )
         return None
 
-    def sign(self, path, device):
-        executable = self.programs.find("plumesign")
-        if not executable:
-            self.console.fail("plumesign (Impactor's CLI) isn't installed")
-            self.console.rows(
-                [
-                    ("Linux", "plumesign-linux-* from github.com/claration/Impactor/releases"),
-                    ("GUI", "flatpak install flathub dev.khcrysalis.PlumeImpactor"),
-                ],
-                label_width=8,
-            )
+    def plan(self, path, device, verb):
+        self.pair(device.udid)
+        self.console.say(f"{verb} {path.name} on {self.label(device)}")
+        if not self.console.confirm("install"):
+            return 1
+        self.console.blank()
+        return 0
+
+    def install(self, path, device, kind):
+        command = self.command(path, device.udid)
+        if command is None:
             return 2
 
+        stopped = self.plan(path, device, "install")
+        if stopped:
+            return stopped
+        code, output = self.programs.watched(command)
+        if code != 0:
+            self.console.fail(f"installer exited with {code}")
+            self.refused(output, kind)
+            return 2
+        self.console.ok(f"installed {path.name}")
+        return 0
+
+    def refused(self, output, kind):
+        text = output.lower()
+        if kind == "store":
+            if "applicationverificationfailed" in text or "0xe80080" in text:
+                self.console.say("the phone refused Apple's store signature; use the account")
+                self.console.say("that bought the app, or install it from the App Store")
+        elif "applicationverificationfailed" not in text and "0xe80080" not in text:
+            self.console.say("if the phone refused the signature, sign it with your Apple ID")
+        elif "0xe800801c" in text or "no code signature found" in text:
+            self.console.say("the phone found no signature; sign it with your Apple ID")
+        elif "0xe8008017" in text or "signed resource has been added" in text:
+            self.console.say("the signature doesn't match the app; sign it again")
+        else:
+            self.console.say("the phone didn't accept the signature; sign it with your Apple ID")
+
+    def impactor_steps(self, path=None):
+        rows = [
+            ("Linux", "plumesign-linux-* from github.com/claration/Impactor/releases"),
+            ("GUI", "flatpak install flathub dev.khcrysalis.PlumeImpactor"),
+            ("sign in", "plumesign account login"),
+        ]
+        if path is not None:
+            rows.append(("retry", f"{launcher()} sideload {path.name} --sign"))
+        self.console.rows(rows, label_width=8)
+
+    def unsigned(self, path):
+        self.console.fail("sign it with Impactor's command line first:")
+        self.impactor_steps(path)
+        return 2
+
+    def sign(self, path, device, executable):
+        if not executable:
+            self.console.fail("plumesign (Impactor's CLI) isn't installed")
+            self.impactor_steps()
+            return 2
+
+        if not device.udid:
+            self.console.fail("this phone has no UDID; plug it back in and try again")
+            return 2
+
+        self.console.say("Impactor signs it with your Apple ID; free accounts last 7 days")
         if not self.logged_in(executable):
             self.console.say("plumesign hasn't got an Apple ID saved; logging in now")
             if self.programs.stream([executable, "account", "login"]) != 0:
                 self.console.fail("the login didn't finish")
                 return 2
 
-        if not device.udid:
-            self.console.fail("this phone has no UDID; plug it back in and try again")
-            return 2
-
-        self.pair(device.udid)
         command = [
             executable,
             "sign",
@@ -165,11 +233,9 @@ class Sideloader:
             "--udid",
             device.udid,
         ]
-        self.console.say(f"sign and install {path.name} on {self.label(device)}")
-        if not self.console.confirm("install"):
-            return 1
-
-        self.console.blank()
+        stopped = self.plan(path, device, "sign and install")
+        if stopped:
+            return stopped
         code = self.programs.stream(command)
         if code != 0:
             self.console.fail(f"plumesign exited with {code}")

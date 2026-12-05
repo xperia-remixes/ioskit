@@ -1,7 +1,9 @@
+import os
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -11,9 +13,20 @@ class Output:
     err: str
 
 
+def user_bin():
+    folder = os.environ.get("XDG_BIN_HOME")
+    return Path(folder) if folder else Path.home() / ".local" / "bin"
+
+
 class Programs:
     def find(self, name):
-        return shutil.which(name)
+        found = shutil.which(name)
+        if found:
+            return found
+        candidate = user_bin() / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+        return None
 
     def run(self, argv, timeout=15):
         try:

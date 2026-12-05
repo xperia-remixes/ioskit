@@ -14,6 +14,7 @@ support; surrealra1n can downgrade.
   `irecovery` from libirecovery for DFU and recovery reports.
 - For sideloading: `ideviceinstaller`, or Impactor's `plumesign` CLI.
 - For jailbreaks: `ioskit install checkra1n`, `palera1n` or `surrealra1n` sets up the one you pick.
+  `palera1n` installs the newest beta, whose rootful boot needs no fakefs.
 - Optional: `usbutils` for `lsusb`, which `detect` uses when `irecovery` is missing, and
   `usbliter8ctl`.
 
@@ -163,7 +164,7 @@ The table uses `ioskit` for readability. If you skipped the symlink in step 5, r
 | Command | Aliases | What it does |
 | --- | --- | --- |
 | `ioskit install-dependencies` | `install_dependencies` | Detects the distribution; prints the package commands, asks first, then reports what resolved. |
-| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (official script) or `surrealra1n` (clone). |
+| `ioskit install <backend>` | | Installs `checkra1n` (AUR), `palera1n` (official script, beta) or `surrealra1n` (clone). |
 | `ioskit launch [backend]` | | Lists the backends with their state, installs a missing one after a confirmation, then launches it. Without a backend it asks which one. |
 | `ioskit device [--udid UDID]` | | Lists connected phones with mode, chip, ECID, route and pairing. `--udid` limits the report to one booted phone. |
 | `ioskit detect [--watch] [--seconds N]` | `detector` | Reads the boot mode over USB, naming `irecovery` or `lsusb`; `--watch` prints every change for `--seconds` (30). |
@@ -357,6 +358,11 @@ build is supported. Check the backend you actually run.
   `diagnose` read that key in normal mode.
 - **`palera1n` is not installed**: run `python3 ioskit.py install palera1n`. `checkra1n` comes from
   the AUR (`checkra1n-cli`), and `surrealra1n` is cloned under `~/.local/share/ioskit`.
+- **`install palera1n` picks the beta**: the installer would ask for the beta or the 2.x release;
+  ioskit answers with the newest tag, so a newer beta wins over the release, and that build boots
+  rootful without a fakefs. If that question ever changes, `install` stops instead of guessing. The
+  PATH question still waits for you, and the installer then leaves a login shell open. `ioskit run
+  palera1n` passes `-l`, which boots rootless, so run `palera1n` in that shell for the rootful boot.
 - **`palera1n` cannot find the phone**: stop the service and run usbmuxd in the foreground with
   `sudo systemctl stop usbmuxd`, then `sudo usbmuxd -f -p` in another terminal.
 - **`palera1n` stops on an iPhone 8**: disable the passcode; A11 needs it off, and after an iOS 16

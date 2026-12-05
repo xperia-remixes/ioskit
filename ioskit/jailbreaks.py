@@ -5,9 +5,48 @@ from .ui import launcher
 
 NAMES = ("checkra1n", "palera1n", "surrealra1n")
 PALERA1N = "https://static.palera.in/scripts/install.sh"
+# palera1n's installer asks whether to download the newest beta or the
+# 2.x release. The beta is the build that boots rootful without a fakefs,
+# so the whole question is matched and replaced by its beta branch; a
+# reflowed or reordered question refuses instead of guessing the build.
+PALERA1N_ASK = r"""if [ -n "$latest_tag" ] && [ "$latest_tag" != "$latest_release" ]; then
+    printf "Select a version to download:\n"
+    printf "  1) Latest Beta           (%s)\n" "$latest_tag"
+    printf "  2) Latest Release        (%s)\n" "$latest_release"
+    printf "Choice [1/2, default: 2]: "
+    read -r choice
+
+    case "$choice" in
+        1)
+            download_version="$latest_tag"
+            ;;
+        ""|2)
+            download_version="$latest_release"
+            ;;
+        *)
+            error "Invalid selection."
+            exit 1
+            ;;
+    esac
+else
+    download_version="$latest_release"
+fi
+"""
+PALERA1N_PIN = """if [ -z "$latest_tag" ]; then
+    error "Could not retrieve the newest tag from GitHub."
+    exit 1
+fi
+download_version="$latest_tag"
+"""
 SURREALRA1N = "https://github.com/pwnerblu/surrealra1n.git"
 FOLDER = Path.home() / ".local" / "share" / "ioskit" / "surrealra1n"
 SCRIPT = FOLDER / "surrealra1n.sh"
+
+
+def pin_beta(text):
+    if PALERA1N_ASK not in text:
+        return None
+    return text.replace(PALERA1N_ASK, PALERA1N_PIN)
 
 
 class Jailbreaks:
@@ -63,14 +102,20 @@ class Jailbreaks:
         if not curl or not shell:
             self.console.fail("curl and sh are needed to install palera1n")
             return 2
-        self.console.say("palera1n's installer asks a few questions; answer them in the terminal")
+        self.console.say("ioskit installs the newest build, the beta when GitHub has one")
+        self.console.say("answer its questions, then run palera1n from the shell it leaves open")
         if not self.console.confirm("install"):
             return 1
         fetched = self.programs.run([curl, "-fsSL", PALERA1N])
         if fetched.code != 0 or not fetched.out.strip():
             self.console.fail(f"could not download {PALERA1N}")
             return 2
-        code = self.programs.stream([shell, "-c", fetched.out])
+        script = pin_beta(fetched.out)
+        if script is None:
+            self.console.fail("palera1n's installer changed; ioskit will not guess the build")
+            self.console.say(f"read it first: {PALERA1N}")
+            return 2
+        code = self.programs.stream([shell, "-c", script])
         if code != 0:
             self.console.fail(f"palera1n's installer exited with {code}")
             return 2
